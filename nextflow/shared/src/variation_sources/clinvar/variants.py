@@ -311,7 +311,6 @@ def parse_cross_references(
 
 def locations_for_assembly(
     elements: list[ET.Element], assembly: str, *, warnings: list | None, allele_id: str | None,
-    required: bool = True,
 ) -> list[dict[str, Any]]:
     """Parse placements on the requested assembly and prefer RefSeq chromosomes."""
     locations = preferred_locations(
@@ -321,7 +320,7 @@ def locations_for_assembly(
             if location.get("Assembly") == assembly
         ]
     )
-    if required and not locations:
+    if not locations:
         raise RejectedRecord(
             "missing_requested_assembly_location",
             {

@@ -49,10 +49,7 @@ def reported_synonyms(
             },
         })
 
-    identifier = variant["identifier"]
-    if identifier:
-        add(identifier, "ClinVar", "ClinVar",
-            "allele" if identifier.startswith("ClinVar:Allele:") else "variant")
+    add(variant["identifier"], "ClinVar", "ClinVar", "variant")
     for accession in rcv_accessions:
         add(accession, "ClinVar", "ClinVar", "variant")
     for xref in [*(cross_references or []), *(allele.get("cross_references", []) if allele else [])]:
@@ -70,6 +67,8 @@ def reported_synonyms(
             add(identifier, "ClinVar", "ClinVar", "allele")
     if allele and allele.get("allele_id"):
         add(f"ClinVar:Allele:{allele['allele_id']}", "ClinVar", "ClinVar", "allele")
+    for identifier in variant.get("omim_ids", []):
+        add(identifier, "OMIM", "OMIM", "variant")
     variant_annotations = variant.get("annotations", {})
     for xref in variant_annotations.get("cross_references", []):
         add(xref["value"], "ClinGen", "ClinGen", "variant", xref.get("type"))
@@ -84,25 +83,6 @@ def reported_synonyms(
         for spdi in annotations.get("spdi", []):
             add(spdi, "SPDI", "ClinVar", level, "CanonicalSPDI")
     return {level: list(items.values()) for level, items in result.items()}
-
-
-def affected_allele(locations: list[dict]) -> tuple[dict, str | None]:
-    """Return a consistent reported VCF allele pair without normalizing indels.
-
-    Missing, symbolic or conflicting pairs are not assigned a sequence.
-    """
-    empty = {"reference": None, "alternate": None, "representation": "vcf"}
-    pairs = {(location.get("reference_allele_vcf"), location.get("alternate_allele_vcf"))
-             for location in locations}
-    if len(pairs) > 1:
-        return empty, "ambiguous_affected_allele"
-    if not pairs:
-        return empty, "missing_affected_allele"
-    reference, alternate = next(iter(pairs))
-    if not all(isinstance(value, str) and re.fullmatch(r"[ACGTURYSWKMBDHVNacgturyswkmbdhvn]+", value)
-               for value in (reference, alternate)):
-        return empty, "missing_affected_allele"
-    return {"reference": reference, "alternate": alternate, "representation": "vcf"}, None
 
 
 def synonym_records(
@@ -120,10 +100,8 @@ def synonym_records(
         "source_version": source_version,
         "vcv_accession": evidence["vcv_accession"],
         "variation_id": evidence["variation_id"],
-        "rcv_accession": evidence["rcv_accession"],
         "rcv_accessions": evidence["rcv_accessions"],
         "record_status": evidence.get("record_status"),
-        "assertion_status": evidence.get("assertion_status"),
         "submissions": evidence.get("submissions", []),
         "warnings": evidence.get("warnings", []),
     }
@@ -131,20 +109,17 @@ def synonym_records(
 
     def render(entity, allele=None, parent=None, cross_references=None, unassigned=False):
         identifier = entity["identifier"]
-        if not identifier:
-            raise RejectedRecord("missing_variant_identifier")
         allele_identifier = (
             f"ClinVar:Allele:{allele['allele_id']}" if allele and allele.get("allele_id") else None
         )
-        variant_identifier = None if identifier.startswith("ClinVar:Allele:") or unassigned else identifier
-        warnings = [*source_report["warnings"], *entity.get("warnings", [])]
+        if identifier is None and allele_identifier is None:
+            raise RejectedRecord("missing_variant_identifier")
         common = {
             "source_entity_identifier": identifier,
-            "variant_identifier": variant_identifier,
+            "variant_identifier": None if unassigned else identifier,
             "variant_type": entity["variant_type"],
             "parent_variant_identifier": parent,
-            "allele_identifier": allele_identifier,
-            "source_report": {**source_report, "warnings": warnings},
+            "source_report": source_report,
         }
         groups = reported_synonyms(
             entity, allele,
@@ -156,18 +131,21 @@ def synonym_records(
         if groups["variant"]:
             result["variant"].append({**common, "synonyms": groups["variant"]})
         if groups["allele"] or allele is not None:
-            affected, warning = affected_allele(entity["locations"] if not unassigned else [])
-            warnings = list(warnings)
-            if warning:
-                warnings.append((warning, None, allele_identifier or identifier))
-            if unassigned:
-                warnings.append(("unassigned_haplotype_allele_identifier", None, identifier))
-            result["allele"].append({
+            record = {
                 **common,
-                "affected_allele": affected,
+                "source_entity_identifier": identifier or allele_identifier,
+                "allele_identifier": allele_identifier,
                 "synonyms": groups["allele"],
-                "source_report": {**source_report, "warnings": warnings},
-            })
+            }
+            if unassigned:
+                record["source_report"] = {
+                    **source_report,
+                    "warnings": [
+                        *source_report["warnings"],
+                        ("unassigned_haplotype_allele_identifier", None, identifier),
+                    ],
+                }
+            result["allele"].append(record)
 
     cross_references = evidence.get("variant_cross_references", [])
     if not is_composite:
@@ -239,7 +217,6 @@ def extract_synonyms(
                 rejected.write(json.dumps({
                     "vcv_accession": evidence["vcv_accession"],
                     "variation_id": evidence["variation_id"],
-                    "rcv_accession": evidence["rcv_accession"],
                     "rcv_accessions": evidence["rcv_accessions"],
                     "reason": error.reason, "details": error.source_value,
                     "source": header["source"],

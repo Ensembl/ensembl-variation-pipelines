@@ -48,7 +48,7 @@ output:
         description: Caller metadata; passed through unchanged.
     - '*.variant_allele_synonyms.jsonl':
         type: file
-        description: Allele identifiers and names with reported reference/alternate VCF sequences and source links.
+        description: Allele identifiers and names with source provenance and component links.
         ontologies: []
   summary:
   - - meta:

@@ -8,7 +8,6 @@ from variation_sources import __version__
 from variation_sources.clinvar.variants import (
     RejectedRecord,
     integer,
-    locations_for_assembly,
     open_xml,
     parse_cross_references,
     text,
@@ -43,16 +42,8 @@ def reported_annotations(element: Element) -> dict:
     }
 
 
-def parse_allele(allele: Element, assembly: str, identifier: str) -> tuple[dict, dict]:
-    """Extract synonyms even when a SimpleAllele has no placement on this assembly."""
-    allele_id = allele.get("AlleleID")
-    warnings = []
-    locations = locations_for_assembly(
-        allele.findall("Location/SequenceLocation"), assembly,
-        warnings=warnings, allele_id=allele_id, required=False,
-    )
-    if not locations:
-        warnings.append(("missing_requested_assembly_location", None, f"{identifier} ({assembly})"))
+def parse_allele(allele: Element, identifier: str | None) -> tuple[dict, dict]:
+    """Extract reported identifiers and aliases for a VCV SimpleAllele."""
     alternatives, omim_ids, cross_references = parse_cross_references(
         allele.findall("XRefList/XRef"), include_allele_evidence=True,
     )
@@ -60,11 +51,9 @@ def parse_allele(allele: Element, assembly: str, identifier: str) -> tuple[dict,
         "identifier": identifier,
         "alternative_identifiers": alternatives,
         "variant_type": text(allele.find("VariantType")),
-        "locations": locations,
         "components": [],
-        "warnings": warnings,
     }, {
-        "allele_id": allele_id,
+        "allele_id": allele.get("AlleleID"),
         "omim_ids": omim_ids,
         "cross_references": unique(cross_references),
         **reported_annotations(allele),
@@ -79,15 +68,14 @@ def parse_variant_set(element: Element, identifier: str, *, retain_annotations: 
     variant = {
         "identifier": identifier,
         "alternative_identifiers": alternatives,
+        "omim_ids": omim_ids,
         "variant_type": text(element.find("VariationType")) or element.tag,
-        "locations": [],
         "components": [],
         "is_composite": True,
     }
     if retain_annotations:
         variant["annotations"] = {
             **reported_annotations(element),
-            "omim_ids": omim_ids,
             "cross_references": unique(cross_references),
         }
         return variant, []
@@ -101,14 +89,14 @@ def member_vcv(element: Element) -> str | None:
 
 
 def parse_record(
-    record: Element, assembly: str, accession: str | None, warnings: list,
+    record: Element, accession: str | None, warnings: list,
 ) -> dict:
     """Capture record and member aliases while preserving genotype and haplotype links."""
     if accession is None:
         raise RejectedRecord("missing_variant_identifier")
     allele = record.find("SimpleAllele")
     if allele is not None:
-        variant, allele_evidence = parse_allele(allele, assembly, accession)
+        variant, allele_evidence = parse_allele(allele, accession)
         return {"reported_variant": variant, "allele_evidence": [allele_evidence]}
 
     group = record.find("Haplotype")
@@ -121,12 +109,11 @@ def parse_record(
     components, alleles = variant["components"], []
 
     def append_allele(member: Element, parent: str) -> None:
-        allele_id = member.get("AlleleID")
-        identifier = f"ClinVar:Allele:{allele_id}" if allele_id else member_vcv(member)
-        if identifier is None:
+        identifier = member_vcv(member)
+        if identifier is None and not member.get("AlleleID"):
             warnings.append(("missing_component_identifier", None, parent))
             return
-        component, allele_evidence = parse_allele(member, assembly, identifier)
+        component, allele_evidence = parse_allele(member, identifier)
         components.append({**component, "parent_identifier": parent})
         alleles.append(allele_evidence)
 
@@ -184,13 +171,12 @@ def iter_vcv_evidence(vcv_input: str | Path, genome_context: dict) -> Iterator[t
             identity = {
                 "vcv_accession": versioned_accession(archive, attribute="Accession"),
                 "variation_id": integer(archive.get("VariationID"), warnings=warnings, xml_field="VariationArchive/@VariationID"),
-                "rcv_accession": rcv_accessions[0] if len(rcv_accessions) == 1 else None,
                 "rcv_accessions": rcv_accessions,
             }
             try:
                 if record is None:
                     raise RejectedRecord("missing_vcv_record")
-                evidence = parse_record(record, context["assembly"], identity["vcv_accession"], warnings)
+                evidence = parse_record(record, identity["vcv_accession"], warnings)
             except RejectedRecord as error:
                 yield "rejection", {**identity, "reason": error.reason, "details": error.source_value}
                 continue

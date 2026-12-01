@@ -7,10 +7,11 @@ import json
 import re
 from collections import Counter
 from collections.abc import Iterable
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 from synonyms import __version__
+from synonyms.clinvar.parquet import open_synonym_writer
 from variation_sources.clinvar.vcv_evidence import iter_vcv_evidence
 from variation_sources.clinvar.variants import RejectedRecord
 from variation_sources.context import validate_clinvar_context
@@ -44,12 +45,8 @@ def reported_synonyms(
         key = value, kind, source, reported_type
         result[level].setdefault(key, {
             "value": value, "type": kind, "source": source, "reported_type": reported_type,
-            "resolution": {
-                "state": "source_only", "variant_id": None, "variant_allele_id": None,
-            },
         })
 
-    add(variant["identifier"], "ClinVar", "ClinVar", "variant")
     for accession in rcv_accessions:
         add(accession, "ClinVar", "ClinVar", "variant")
     for xref in [*(cross_references or []), *(allele.get("cross_references", []) if allele else [])]:
@@ -63,10 +60,6 @@ def reported_synonyms(
             if not variant.get("annotations") and identifier.startswith(("dbVar:nssv", "dbVar:essv")):
                 level = "allele"
             add(identifier, "dbVar", "dbVar", level)
-        elif identifier.startswith("ClinVar:Allele:"):
-            add(identifier, "ClinVar", "ClinVar", "allele")
-    if allele and allele.get("allele_id"):
-        add(f"ClinVar:Allele:{allele['allele_id']}", "ClinVar", "ClinVar", "allele")
     for identifier in variant.get("omim_ids", []):
         add(identifier, "OMIM", "OMIM", "variant")
     variant_annotations = variant.get("annotations", {})
@@ -85,9 +78,7 @@ def reported_synonyms(
     return {level: list(items.values()) for level, items in result.items()}
 
 
-def synonym_records(
-    evidence: dict, source: str, source_version: str | None = None,
-) -> dict[str, list[dict]]:
+def synonym_records(evidence: dict) -> dict[str, list[dict]]:
     """Render variant and allele synonyms with links to their source parents."""
     variant = evidence["reported_variant"]
     alleles = evidence["allele_evidence"]
@@ -95,12 +86,7 @@ def synonym_records(
     is_composite = variant.get("is_composite", bool(components))
     if len(alleles) != (len(components) if is_composite else 1):
         raise RejectedRecord("allele_component_count_mismatch")
-    source_report = {
-        "source": source,
-        "source_version": source_version,
-        "vcv_accession": evidence["vcv_accession"],
-        "variation_id": evidence["variation_id"],
-        "rcv_accessions": evidence["rcv_accessions"],
+    provenance = {
         "record_status": evidence.get("record_status"),
         "submissions": evidence.get("submissions", []),
         "warnings": evidence.get("warnings", []),
@@ -115,36 +101,29 @@ def synonym_records(
         if identifier is None and allele_identifier is None:
             raise RejectedRecord("missing_variant_identifier")
         common = {
-            "source_entity_identifier": identifier,
             "variant_identifier": None if unassigned else identifier,
             "variant_type": entity["variant_type"],
             "parent_variant_identifier": parent,
-            "source_report": source_report,
+            **provenance,
         }
         groups = reported_synonyms(
             entity, allele,
             rcv_accessions=evidence["rcv_accessions"] if parent is None else (),
             cross_references=cross_references,
         )
-        if unassigned:
-            groups["variant"] = []
-        if groups["variant"]:
+        if not unassigned and (identifier or groups["variant"]):
             result["variant"].append({**common, "synonyms": groups["variant"]})
         if groups["allele"] or allele is not None:
             record = {
                 **common,
-                "source_entity_identifier": identifier or allele_identifier,
                 "allele_identifier": allele_identifier,
                 "synonyms": groups["allele"],
             }
             if unassigned:
-                record["source_report"] = {
-                    **source_report,
-                    "warnings": [
-                        *source_report["warnings"],
-                        ("unassigned_haplotype_allele_identifier", None, identifier),
-                    ],
-                }
+                record["warnings"] = [
+                    *provenance["warnings"],
+                    ("unassigned_haplotype_allele_identifier", None, identifier),
+                ]
             result["allele"].append(record)
 
     cross_references = evidence.get("variant_cross_references", [])
@@ -177,9 +156,8 @@ def extract_synonyms(
     for path in (variant_records_path, allele_records_path, summary_path):
         path.parent.mkdir(parents=True, exist_ok=True)
     with (
+        ExitStack() as writers,
         closing(iter_vcv_evidence(vcv_input, context)) as events,
-        variant_records_path.open("w", encoding="utf-8") as variant_output,
-        allele_records_path.open("w", encoding="utf-8") as allele_output,
         rejections_path.open("w", encoding="utf-8") as rejected,
     ):
         for event, evidence in events:
@@ -192,13 +170,14 @@ def extract_synonyms(
                     "consumer_version": __version__,
                     "pipeline_revision": git_revision(Path(__file__).resolve().parent),
                 }
-                for level, output in (("variant", variant_output), ("allele", allele_output)):
+                outputs = {}
+                for level, path in (("variant", variant_records_path), ("allele", allele_records_path)):
                     output_metadata = {
                         **metadata,
                         "schema": "variant_synonyms" if level == "variant" else "variant_allele_synonyms",
                         "target_level": level,
                     }
-                    output.write(json.dumps({"metadata": output_metadata}, ensure_ascii=False) + "\n")
+                    outputs[level] = writers.enter_context(open_synonym_writer(path, level, output_metadata))
                 continue
             counts["source_records_seen"] += 1
             if event == "rejection":
@@ -209,9 +188,7 @@ def extract_synonyms(
                 }) + "\n")
                 continue
             try:
-                records = synonym_records(
-                    evidence, header["source"], header.get("source_version"),
-                )
+                records = synonym_records(evidence)
             except RejectedRecord as error:
                 reasons[error.reason] += 1
                 rejected.write(json.dumps({
@@ -224,9 +201,9 @@ def extract_synonyms(
                     "evidence": evidence,
                 }) + "\n")
                 continue
-            for level, output in (("variant", variant_output), ("allele", allele_output)):
+            for level, output in outputs.items():
                 for record in records[level]:
-                    output.write(json.dumps(record, ensure_ascii=False) + "\n")
+                    output(record)
                     counts[f"{level}_records_emitted"] += 1
                     counts[f"{level}_synonyms_emitted"] += len(record["synonyms"])
                     counts["synonyms_emitted"] += len(record["synonyms"])
@@ -237,7 +214,6 @@ def extract_synonyms(
         )},
         "source_records_rejected": sum(reasons.values()),
         "rejections_by_reason": dict(sorted(reasons.items())),
-        "synonym_resolution_states": {"source_only": counts["synonyms_emitted"]},
     }
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
@@ -247,8 +223,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vcv-input", required=True, type=Path)
     parser.add_argument("--genome-context", required=True, type=json.loads)
-    parser.add_argument("--variant-records", required=True, type=Path)
-    parser.add_argument("--allele-records", required=True, type=Path)
+    parser.add_argument("--variant-records", required=True, type=Path, help="Variant Parquet output path")
+    parser.add_argument("--allele-records", required=True, type=Path, help="Allele Parquet output path")
     parser.add_argument("--summary", required=True, type=Path)
     args = parser.parse_args()
     extract_synonyms(args.vcv_input, args.genome_context, args.variant_records, args.allele_records, args.summary)

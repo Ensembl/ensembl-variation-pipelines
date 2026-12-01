@@ -3,7 +3,7 @@ name = "synonyms"
 version = "0.1.0"
 description = "Source-aware variant synonym extraction"
 requires-python = ">=3.12"
-dependencies = ["variation-sources"]
+dependencies = ["pyarrow==23.0.1", "variation-sources"]
 
 [tool.uv.sources]
 variation-sources = { path = "../shared", editable = true }

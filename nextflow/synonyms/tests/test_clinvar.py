@@ -52,8 +52,12 @@ class ClinvarSynonymTests(unittest.TestCase):
         self.assertEqual(rejected, [])
         self.assertEqual(len(variants), 1)
         self.assertEqual(len(alleles), 1)
-        self.assertTrue({"RCV000755049.9", "rs121908247"} <= values(variants[0]))
-        self.assertIn("CA185906", values(alleles[0]))
+        variant_aliases = {item["value"]: item for item in variants[0]["synonyms"]}
+        self.assertEqual(variant_aliases["RCV000755049.9"]["source"], "ClinVar")
+        self.assertEqual(variant_aliases["rs121908247"]["source"], "dbSNP")
+        allele_aliases = {item["value"]: item for item in alleles[0]["synonyms"]}
+        self.assertEqual(allele_aliases["CA185906"]["source"], "ClinGen")
+        self.assertEqual(allele_aliases["NC_000019.10:13235692:C:T"]["type"], "SPDI")
         self.assertEqual(alleles[0]["allele_identifier"], "ClinVar:Allele:79323")
         self.assertEqual(alleles[0]["variant_identifier"], variants[0]["variant_identifier"])
         hgvs = {item["value"]: item for item in alleles[0]["synonyms"] if item["type"] == "HGVS"}

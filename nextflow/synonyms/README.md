@@ -47,6 +47,30 @@ archive's variant row. Both files can contain rows with empty synonym lists.
 Alias extraction is independent of assembly placement. Source, release version,
 and genome context are stored as JSON under `metadata` in the Parquet footer.
 
+## Inspect Parquet with DuckDB
+
+On the cluster, run this from the assembly's `synonyms/` output directory.
+DuckDB queries the Parquet file directly.
+
+```bash
+module add duckdb
+duckdb -c "
+SELECT variant_identifier, variant_type, synonyms
+FROM read_parquet('clinvar.variant_synonyms.parquet')
+LIMIT 5;
+"
+```
+
+To inspect allele synonyms, run
+
+```bash
+duckdb -c "
+SELECT variant_identifier, allele_identifier, synonyms
+FROM read_parquet('clinvar.variant_allele_synonyms.parquet')
+LIMIT 5;
+"
+```
+
 ## Other run options
 
 - Use `-profile slurm` with a virtual environment accessible to compute nodes,

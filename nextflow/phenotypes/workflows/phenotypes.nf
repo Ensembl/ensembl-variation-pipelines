@@ -1,6 +1,7 @@
 include { CLINVAR } from './clinvar'
 include { G2P } from './g2p'
 include { GWASCATALOG } from './gwascatalog'
+include { GENCC } from './gencc'
 include { LOAD_PHENOTYPES } from '../modules/local/load/main'
 include { read_source_config } from '../../shared/lib/source_config'
 
@@ -37,6 +38,13 @@ workflow PHENOTYPES {
         parsed_records = parsed_records.mix(GWASCATALOG.out.records)
         parsed_warnings = parsed_warnings.mix(GWASCATALOG.out.warnings)
         parsed_rejections = parsed_rejections.mix(GWASCATALOG.out.rejections)
+    }
+
+    if (source_config.sources.containsKey('GenCC')) {
+        GENCC(source_config.sources.GenCC)
+        parsed_records = parsed_records.mix(GENCC.out.records)
+        parsed_warnings = parsed_warnings.mix(GENCC.out.warnings)
+        parsed_rejections = parsed_rejections.mix(GENCC.out.rejections)
     }
 
     LOAD_PHENOTYPES(parsed_records, channel.value(database_env), channel.value(params.replace), python_source, shared_source)

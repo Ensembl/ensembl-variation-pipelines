@@ -26,7 +26,7 @@ docker build -t ensembl-phenotypes:0.1.0 modules/local/load
 ```
 
 For Singularity, convert this image to a SIF and set its absolute path as the
-container for `PARSE_CLINVAR`, `PARSE_G2P`, `PARSE_GWASCATALOG` and
+container for `PARSE_CLINVAR`, `PARSE_G2P`, `PARSE_GWASCATALOG`, `PARSE_GENCC` and
 `LOAD_PHENOTYPES` in a custom config.
 A registry URL can also be supplied; this repository does not publish the image.
 Containers need database network access and access to `.pgpass` if used.
@@ -115,8 +115,9 @@ config. The default, `assets/phenotypes_config.json`, contains ClinVar, G2P
 and GWAS Catalog.
 Supply a config containing only one source to update that source alone.
 
-For each input, a missing or null path triggers a download. Supplied paths must
-exist and are resolved relative to the config file. Downloads retry failures
+For sources with downloads, a missing or null path triggers a download.
+GenCC requires three local input files. Supplied paths must exist and are
+resolved relative to the config file. Downloads retry failures
 three times, wait ten seconds between retries, and rename `.part` files only
 after success. Each source currently supports one processing context per run.
 
@@ -150,14 +151,15 @@ parsing results. Database loading always runs again.
 | ClinVar | `<outdir>/clinvar/<species>/<assembly>/` | `clinvar_output.jsonl` | `clinvar_load_summary.json` |
 | G2P | `<outdir>/g2p/<species>/` | `g2p_output.jsonl` | `g2p_load_summary.json` |
 | GWAS Catalog | `<outdir>/gwascatalog/<species>/GRCh38/` | `gwascatalog_output.jsonl` | `gwascatalog_load_summary.json` |
+| GenCC | `<outdir>/gencc/<species>/` | `gencc_output.jsonl` | `gencc_load_summary.json` |
 
-`<species>` is `species_production_name`. G2P adds an assembly directory when
+`<species>` is `species_production_name`. G2P and GenCC add an assembly directory when
 one is configured. Each parser also writes `warnings.txt` and `rejections.txt`.
 Downloaded inputs are copied to `<outdir>/<source>/inputs/`, using the source
 directory names in the table.
 
 The first JSONL line contains shared `metadata`: source, genome context and
-import provenance, including both input filenames/checksums, pipeline date and
+import provenance, including the input filenames and checksums, pipeline date and
 revision. Subsequent lines contain `phenotype`, `entity`, `somatic_status` and
 `source_reports`. Assessments are nested within reports; evidence belongs to
 its report or assessment.
@@ -355,6 +357,37 @@ Standalone parsing uses the same packaged code, without downloads:
     --study-builds /path/to/Harm_sumstats_status.db \
     --outdir /path/to/fresh-output-directory
 ```
+
+## GenCC
+
+Add a `GenCC` entry to the source config to load the published SGC submissions.
+Supply local paths to the submissions TSV (plain or gzipped), the HGNC mapping
+TSV and the MONDO OBO file. It needs a human context. Assembly and UUIDs are
+optional.
+
+```json
+{
+  "sources": {
+    "GenCC": {
+      "inputs": {
+        "data": "data/gencc_data.tsv",
+        "gene_id_mapping": "data/hgnc_complete_set.txt",
+        "mondo": "data/mondo.obo"
+      },
+      "contexts": [{
+        "species_taxonomy_id": 9606,
+        "species_production_name": "homo_sapiens"
+      }]
+    }
+  }
+}
+```
+
+`gencc_output.jsonl` groups reports by gene and disease, with one report per SGC
+submission. Each report keeps its published mappings, classification,
+inheritance and evidence. Provenance records all three files and their
+checksums. Local exports have `source_version: null` and a warning in the run
+log and `warnings.txt`.
 
 ## Loading parsed JSONL
 

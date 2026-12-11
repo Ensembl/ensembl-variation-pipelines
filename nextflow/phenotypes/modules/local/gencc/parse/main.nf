@@ -6,7 +6,7 @@ process PARSE_GENCC {
     container 'ensembl-phenotypes:0.1.0'
 
     input:
-    tuple val(meta), path(data_file), path(gene_id_mapping), path(mondo), val(genome_context)
+    tuple val(meta), path(data_file), val(last_modified), path(gene_id_mapping), path(mondo), val(genome_context)
     val source_name
     path python_source, stageAs: 'phenotype_src'
     val python_source_contents
@@ -28,6 +28,7 @@ process PARSE_GENCC {
     def args = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: meta.id
     def source_argument = "'" + source_name.replace("'", "'\"'\"'") + "'"
+    def modified_argument = "'" + (last_modified ?: '').replace("'", "'\"'\"'") + "'"
     def context_argument = "'" + groovy.json.JsonOutput.toJson(genome_context).replace("'", "'\"'\"'") + "'"
     """
     PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="${python_source}:${shared_source}" \\
@@ -37,6 +38,7 @@ process PARSE_GENCC {
         --gene-id-mapping "${gene_id_mapping}" \\
         --mondo "${mondo}" \\
         --source-name ${source_argument} \\
+        --source-last-modified ${modified_argument} \\
         --genome-context ${context_argument} \\
         --records '${prefix}_output.jsonl'
     """

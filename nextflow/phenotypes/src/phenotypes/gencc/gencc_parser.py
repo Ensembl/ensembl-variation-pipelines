@@ -8,7 +8,8 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from time import monotonic
 from urllib.parse import urlsplit
@@ -275,9 +276,22 @@ def group_submissions(records: list[dict], terms: dict):
             yield record, warnings
 
 
+def source_version(last_modified: str | None) -> str | None:
+    if not last_modified:
+        return None
+    try:
+        timestamp = parsedate_to_datetime(last_modified)
+        if timestamp.tzinfo is not None:
+            return timestamp.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    except (ValueError, OverflowError):
+        pass
+    return None
+
+
 def parse_gencc(
     data_path: Path, gene_id_mapping: Path, mondo_path: Path, records_path: Path, *,
     source_name: str, genome_context: dict, pipeline_directory: Path | None = None,
+    last_modified: str | None = None,
 ) -> dict:
     started = monotonic()
     context = validate_gencc_context(genome_context)
@@ -296,13 +310,15 @@ def parse_gencc(
     gene_mapping = read_gene_mapping(gene_id_mapping)
     print(f"[Parsing {source_name}] Reading MONDO ontology", file=sys.stderr, flush=True)
     terms = read_mondo(mondo_path)
+    release_version = source_version(last_modified)
     run = {
-        "source_name": source_name, "source_version": None,
+        "source_name": source_name, "source_version": release_version,
         **input_file_provenance(inputs), "pipeline_run_date": date.today().isoformat(),
         "pipeline_revision": git_revision(pipeline_directory or Path(__file__).resolve().parent),
     }
     version_warning = f"Source version unavailable for {data_path.name}; recording source_version=null. Input checksum retained."
-    print(f"[Parsing {source_name}] WARNING: {version_warning}", file=sys.stderr, flush=True)
+    if release_version is None:
+        print(f"[Parsing {source_name}] WARNING: {version_warning}", file=sys.stderr, flush=True)
     records_path.parent.mkdir(parents=True, exist_ok=True)
     counts = Counter()
     records = []
@@ -315,8 +331,9 @@ def parse_gencc(
             rejections_writer = csv.writer(rejections_handle, delimiter="\t")
             warnings_writer.writerow(["SGC", "warning", "details"])
             rejections_writer.writerow(["SGC", "rejection_reason", "details"])
-            warnings_writer.writerow(["", "unknown_source_version", version_warning])
-            counts["n_warnings"] += 1
+            if release_version is None:
+                warnings_writer.writerow(["", "unknown_source_version", version_warning])
+                counts["n_warnings"] += 1
             seen = set()
             print(f"[Parsing {source_name}] Reading submissions", file=sys.stderr, flush=True)
             for row in reader:
@@ -374,6 +391,7 @@ def main() -> int:
     parser.add_argument("--gene-id-mapping", type=Path)
     parser.add_argument("--mondo", type=Path)
     parser.add_argument("--source-name")
+    parser.add_argument("--source-last-modified", help="GenCC release header captured by the downloader")
     parser.add_argument("--pipeline-directory", type=Path)
     output = parser.add_mutually_exclusive_group(required=True)
     output.add_argument("--outdir", type=Path)
@@ -396,7 +414,10 @@ def main() -> int:
             path.resolve() for path in (records, records.parent / "warnings.txt", records.parent / "rejections.txt")
         }:
             raise ValueError("Output paths must not overwrite the source config")
-        parse_gencc(data, mapping, mondo, records, source_name=source, genome_context=context, pipeline_directory=args.pipeline_directory)
+        parse_gencc(
+            data, mapping, mondo, records, source_name=source, genome_context=context,
+            pipeline_directory=args.pipeline_directory, last_modified=args.source_last_modified,
+        )
     except (OSError, ValueError, csv.Error) as error:
         print(f"[Parsing GenCC] Failed: {error}", file=sys.stderr, flush=True)
         return 1

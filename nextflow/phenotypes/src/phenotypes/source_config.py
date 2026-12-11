@@ -39,15 +39,9 @@ def validate_gencc_context(context: dict) -> dict:
 
 
 def load_source_config(path: str | Path = DEFAULT_SOURCE_CONFIG) -> dict:
-    config = _load_source_config(path, source_rules={
+    return _load_source_config(path, source_rules={
         "ClinVar": (("rcv", "vcv"), validate_clinvar_context),
         "G2P": (("data", "gene_id_mapping"), validate_g2p_context),
         "GWAS_Catalog": (("data", "study_builds"), validate_gwascatalog_context),
         "GenCC": (("data", "gene_id_mapping", "mondo"), validate_gencc_context),
     })
-    if "GenCC" in config["sources"]:
-        inputs = config["sources"]["GenCC"]["inputs"]
-        missing = [name for name, value in inputs.items() if value is None]
-        if missing:
-            raise ValueError(f"GenCC requires local input files for: {', '.join(missing)}")
-    return config

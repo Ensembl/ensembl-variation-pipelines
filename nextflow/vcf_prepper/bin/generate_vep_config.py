@@ -73,6 +73,12 @@ SV_PLUGINS = [
     "CADD"
 ]
 
+# regulatory_gff keys, each mapped to the Ensembl regulation file type it reads
+REGULATORY_GFF_TYPES = {
+    "file": "regulatory_features",
+    "motifs": "motif_features",
+}
+
 
 def parse_args(args=None):
     """Parse command-line arguments for VEP configuration generation.
@@ -133,6 +139,13 @@ def parse_args(args=None):
         type=str,
         required=False,
         help="Directory containing GFF file",
+    )
+    parser.add_argument(
+        "--regulatory_gff_dir",
+        dest="regulatory_gff_dir",
+        type=str,
+        required=False,
+        help="Directory containing Ensembl regulation GFF3 files",
     )
     parser.add_argument(
         "--conservation_data_dir",
@@ -287,6 +300,52 @@ def check_plugin_files(plugin: str, files: list, exit_rule: str = "exit") -> boo
             )
 
     return True
+
+
+def get_regulatory_gff_arg(
+    regulatory_gff_dir: str, species: str, assembly: str, version: int
+) -> str:
+    """Build the value of the VEP regulatory_gff option.
+
+    Looks for Ensembl regulation GFF3 files named as on the Ensembl FTP site,
+    <Species>.<assembly>.<type>.v<version>.gff3.gz.
+
+    Args:
+        regulatory_gff_dir (str): Directory containing the regulation GFF3 files.
+        species (str): Species production name.
+        assembly (str): Assembly name.
+        version (int): Ensembl release version.
+
+    Returns:
+        str|None: Comma-separated key=value list for regulatory_gff, or None if
+            the regulatory features file is absent.
+
+    Raises:
+        FileNotFoundError: If a regulation GFF3 file has no tabix index.
+    """
+    prefix = f"{get_fasta_species_name(species)}.{assembly}"
+
+    files = {}
+    for key, file_type in REGULATORY_GFF_TYPES.items():
+        file = os.path.join(
+            regulatory_gff_dir, f"{prefix}.{file_type}.v{version}.gff3.gz"
+        )
+        if not os.path.isfile(file):
+            print(f"[INFO] Cannot get regulatory GFF file - {file}. Skipping ...")
+            continue
+
+        if not (os.path.isfile(file + ".tbi") or os.path.isfile(file + ".csi")):
+            raise FileNotFoundError(
+                f"[ERROR] No tabix index for regulatory GFF file - {file}. Exiting ..."
+            )
+
+        files[key] = file
+
+    # Motifs alone would drop the cache's regulatory features, so require this file
+    if "file" not in files:
+        return None
+
+    return ",".join(f"{key}={file}" for key, file in files.items())
 
 
 def get_plugin_args(
@@ -587,6 +646,12 @@ def main(args=None):
                 f"[ERROR] No valid GFF file found, cannot run VEP. Exiting ..."
             )
 
+    regulatory_gff = None
+    if args.regulatory_gff_dir:
+        regulatory_gff = get_regulatory_gff_arg(
+            args.regulatory_gff_dir, species, assembly, version
+        )
+
     fasta_species_name = get_fasta_species_name(species)
     fasta_dir = args.fasta_dir or FASTA_DIR
     if args.use_old_infra:
@@ -665,6 +730,10 @@ def main(args=None):
             file.write("offline 1\n")
         elif args.gff_dir:
             file.write(f"gff {gff}\n")
+
+        # Replaces the cache's regulatory features; in GFF mode it is the only source
+        if regulatory_gff:
+            file.write(f"regulatory_gff {regulatory_gff}\n")
 
         if sift:
             file.write(f"sift b\n")

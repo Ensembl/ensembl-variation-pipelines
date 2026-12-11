@@ -37,6 +37,7 @@ process GENERATE_VEP_CONFIG {
   def fasta_dir = meta.fasta_dir
   def cache_dir = params.use_vep_cache ? "--cache_dir ${meta.cache_dir}" : ""
   def gff_dir = params.use_vep_cache ? "" : "--gff_dir ${meta.gff_dir}"
+  def regulatory_gff_dir = params.regulatory_gff_dir ? "--regulatory_gff_dir ${params.regulatory_gff_dir}" : ""
   def conservation_data_dir = meta.conservation_data_dir
   def repo_dir = params.repo_dir
   def structural_variant = params.structural_variant ? "--structural_variant" : ""
@@ -64,6 +65,7 @@ process GENERATE_VEP_CONFIG {
       --fasta_dir ${fasta_dir} \
       ${cache_dir} \
       ${gff_dir} \
+      ${regulatory_gff_dir} \
       --conservation_data_dir ${conservation_data_dir} \
       --repo_dir ${repo_dir} \
       ${population_data_file} \

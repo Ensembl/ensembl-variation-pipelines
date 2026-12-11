@@ -650,7 +650,9 @@ def main(args=None):
         file.write("var_synonyms 1\n")
         file.write("variant_class 1\n")
         file.write("protein 1\n")
+        file.write("protein_version 1\n")
         file.write("transcript_version 1\n")
+        file.write("gene_version 1\n")
         file.write("allele_number 1\n")
 
         # if structural_variant:

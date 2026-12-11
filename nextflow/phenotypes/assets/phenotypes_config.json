@@ -37,6 +37,19 @@
 					"assembly": "GRCh38"
 				}
 			]
+		},
+		"GenCC": {
+			"inputs": {
+				"data": null,
+				"gene_id_mapping": null,
+				"mondo": null
+			},
+			"contexts": [
+				{
+					"species_taxonomy_id": 9606,
+					"species_production_name": "homo_sapiens"
+				}
+			]
 		}
 	}
 }

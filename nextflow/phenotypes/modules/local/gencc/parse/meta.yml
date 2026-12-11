@@ -18,6 +18,9 @@ input:
       type: file
       description: GenCC submissions TSV or TSV.GZ in the SGC accession format.
       ontologies: []
+  - last_modified:
+      type: string
+      description: GenCC download release header, or an empty string for local inputs.
   - gene_id_mapping:
       type: file
       description: HGNC complete-set TSV containing HGNC and Ensembl gene IDs.

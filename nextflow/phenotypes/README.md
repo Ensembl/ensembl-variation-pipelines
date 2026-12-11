@@ -115,9 +115,8 @@ config. The default, `assets/phenotypes_config.json`, contains ClinVar, G2P
 and GWAS Catalog.
 Supply a config containing only one source to update that source alone.
 
-For sources with downloads, a missing or null path triggers a download.
-GenCC requires three local input files. Supplied paths must exist and are
-resolved relative to the config file. Downloads retry failures
+For each input, a missing or null path triggers a download. Supplied paths
+must exist and are resolved relative to the config file. Downloads retry failures
 three times, wait ten seconds between retries, and rename `.part` files only
 after success. Each source currently supports one processing context per run.
 
@@ -361,18 +360,17 @@ Standalone parsing uses the same packaged code, without downloads:
 ## GenCC
 
 Add a `GenCC` entry to the source config to load the published SGC submissions.
-Supply local paths to the submissions TSV (plain or gzipped), the HGNC mapping
-TSV and the MONDO OBO file. It needs a human context. Assembly and UUIDs are
-optional.
+It needs a human context with optional assembly and UUIDs. Each input can be
+supplied locally or downloaded by setting it to null.
 
 ```json
 {
   "sources": {
     "GenCC": {
       "inputs": {
-        "data": "data/gencc_data.tsv",
-        "gene_id_mapping": "data/hgnc_complete_set.txt",
-        "mondo": "data/mondo.obo"
+        "data": null,
+        "gene_id_mapping": null,
+        "mondo": null
       },
       "contexts": [{
         "species_taxonomy_id": 9606,
@@ -386,8 +384,16 @@ optional.
 `gencc_output.jsonl` groups reports by gene and disease, with one report per SGC
 submission. Each report keeps its published mappings, classification,
 inheritance and evidence. Provenance records all three files and their
-checksums. Local exports have `source_version: null` and a warning in the run
-log and `warnings.txt`.
+checksums. For test runs, set `data` to a local GenCC TSV or TSV.GZ. You can
+also supply local HGNC and MONDO reference files.
+
+Downloads use the [GenCC SGC submissions export](https://thegencc.org/download),
+the [HGNC complete set](https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt)
+and the [MONDO OBO release](https://mondo.monarchinitiative.org/pages/download/).
+For a downloaded GenCC TSV, `source_version` uses the response's
+`Last-Modified` timestamp in UTC. A local TSV or an unavailable release
+timestamp gives `source_version: null` and a warning in the run log and
+`warnings.txt`.
 
 ## Loading parsed JSONL
 

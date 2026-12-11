@@ -1,0 +1,59 @@
+name: gencc_download
+description: Download a GenCC submissions TSV, HGNC mapping or MONDO ontology.
+keywords:
+  - gencc
+  - genes
+  - ontology
+tools:
+  - curl:
+      description: Download a source or reference file with retries.
+      documentation: https://curl.se/docs/
+      licence: ["curl"]
+input:
+  - - meta:
+        type: map
+        description: Caller metadata containing the task ID and output filename.
+    - input_name:
+        type: string
+        description: GenCC config input key.
+    - url:
+        type: string
+        description: Download URL.
+output:
+  files:
+    - - meta:
+          type: map
+          description: Caller metadata passed through unchanged.
+      - input_name:
+          type: string
+          description: GenCC config input key.
+      - "${meta.filename}":
+          type: file
+          description: Downloaded submissions TSV, HGNC mapping TSV or MONDO OBO.
+          ontologies: []
+      - cat last_modified.txt:
+          type: eval
+          description: Last-Modified header from the final download response, if present.
+  versions_curl:
+    - - "${task.process}":
+          type: string
+          description: Process name.
+      - curl:
+          type: string
+          description: Tool name.
+      - "curl --version | sed -n '1s/^curl \\([^ ]*\\).*/\\1/p'":
+          type: eval
+          description: Numeric curl version.
+topics:
+  versions:
+    - - "${task.process}":
+          type: string
+          description: Process name.
+      - curl:
+          type: string
+          description: Tool name.
+      - "curl --version | sed -n '1s/^curl \\([^ ]*\\).*/\\1/p'":
+          type: eval
+          description: Numeric curl version.
+authors: []
+maintainers: []

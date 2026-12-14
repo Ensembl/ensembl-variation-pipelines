@@ -24,18 +24,6 @@ fi
 COVERAGE_THRESHOLD=${COVERAGE_THRESHOLD:-90}
 MARKER="<!-- nf-test-coverage-report -->"
 
-: "${GITHUB_TOKEN:?Missing GITHUB_TOKEN}"
-: "${GITHUB_REPOSITORY:?Missing GITHUB_REPOSITORY}"
-: "${GITHUB_EVENT_PATH:?Missing GITHUB_EVENT_PATH}"
-
-# Get PR number
-PR_NUMBER=$(jq -r '.pull_request.number' "$GITHUB_EVENT_PATH")
-
-if [[ -z "$PR_NUMBER" || "$PR_NUMBER" == "null" ]]; then
-  echo "Not running on a pull request. Exiting."
-  exit 0
-fi
-
 # ---- Parse nf-test coverage totals ----
 COVERAGE_LINE=$(grep -E '(COVERAGE:|Status:)' "$FILE" | tail -1 || true)
 if [[ -z "$COVERAGE_LINE" ]]; then
@@ -63,6 +51,12 @@ then
   exit 1
 fi
 
+# Count the same files that Git tracks in this pipeline, even at 100%.
+if [[ -n "${EXPECTED_NF_FILES:-}" && "$TOTAL_FILES" != "$EXPECTED_NF_FILES" ]]; then
+  echo "nf-test counted $TOTAL_FILES files, expected $EXPECTED_NF_FILES tracked Nextflow files" >&2
+  exit 1
+fi
+
 COVERAGE_OK=$(awk -v cov="$TOTAL_COVERAGE" -v th="$COVERAGE_THRESHOLD" \
   'BEGIN { print (cov >= th) ? "yes" : "no" }')
 
@@ -80,37 +74,55 @@ COMMENT_BODY=$(cat <<EOF
 $MARKER
 ### 🧪 nf-test Coverage Report
 
-**Total coverage:** **${TOTAL_COVERAGE}%**  
+**Total coverage:** **${TOTAL_COVERAGE}%**
 **Files:** $HIT_FILES / $TOTAL_FILES
 **Status:** $STATUS_ICON $STATUS_TEXT
 EOF
 )
 
-# ---- GitHub API ----
-API_URL="https://api.github.com"
-COMMENTS_URL="$API_URL/repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
-AUTH_HEADER="Authorization: Bearer $GITHUB_TOKEN"
+# Fork pull requests have a read-only token. Always evaluate the threshold.
+if [[ "${COMMENT_ENABLED:-true}" == "true" ]]; then
+  : "${GITHUB_TOKEN:?Missing GITHUB_TOKEN}"
+  : "${GITHUB_REPOSITORY:?Missing GITHUB_REPOSITORY}"
+  : "${GITHUB_EVENT_PATH:?Missing GITHUB_EVENT_PATH}"
 
-EXISTING_COMMENT_ID=$(curl -s \
-  -H "$AUTH_HEADER" \
-  -H "Accept: application/vnd.github+json" \
-  "$COMMENTS_URL" \
-  | jq -r ".[] | select(.body | contains(\"$MARKER\")) | .id")
+  # Get PR number
+  PR_NUMBER=$(jq -r '.pull_request.number' "$GITHUB_EVENT_PATH")
 
-if [[ -n "$EXISTING_COMMENT_ID" ]]; then
-  echo "Updating existing nf-test coverage comment"
-  curl -s -X PATCH \
-    -H "$AUTH_HEADER" \
-    -H "Accept: application/vnd.github+json" \
-    "$API_URL/repos/$GITHUB_REPOSITORY/issues/comments/$EXISTING_COMMENT_ID" \
-    -d "$(jq -nc --arg body "$COMMENT_BODY" '{body: $body}')"
-else
-  echo "Creating nf-test coverage comment"
-  curl -s -X POST \
+  if [[ -z "$PR_NUMBER" || "$PR_NUMBER" == "null" ]]; then
+    echo "Not running on a pull request. Exiting."
+    exit 0
+  fi
+
+  # ---- GitHub API ----
+  API_URL="https://api.github.com"
+  COMMENTS_URL="$API_URL/repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
+  AUTH_HEADER="Authorization: Bearer $GITHUB_TOKEN"
+
+  EXISTING_COMMENT_ID=$(curl -fsS \
     -H "$AUTH_HEADER" \
     -H "Accept: application/vnd.github+json" \
     "$COMMENTS_URL" \
-    -d "$(jq -nc --arg body "$COMMENT_BODY" '{body: $body}')"
+    | jq -r ".[] | select(.body | contains(\"$MARKER\")) | .id")
+
+  if [[ -n "$EXISTING_COMMENT_ID" ]]; then
+    echo "Updating existing nf-test coverage comment"
+    curl -fsS -X PATCH \
+      -H "$AUTH_HEADER" \
+      -H "Accept: application/vnd.github+json" \
+      "$API_URL/repos/$GITHUB_REPOSITORY/issues/comments/$EXISTING_COMMENT_ID" \
+      -d "$(jq -nc --arg body "$COMMENT_BODY" '{body: $body}')"
+  else
+    echo "Creating nf-test coverage comment"
+    curl -fsS -X POST \
+      -H "$AUTH_HEADER" \
+      -H "Accept: application/vnd.github+json" \
+      "$COMMENTS_URL" \
+      -d "$(jq -nc --arg body "$COMMENT_BODY" '{body: $body}')"
+  fi
+
+else
+  echo "$COMMENT_BODY"
 fi
 
 # ---- Fail CI if coverage too low ----

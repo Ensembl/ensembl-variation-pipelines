@@ -42,6 +42,7 @@ jobs:
             vcf_prepper:
               - 'src/python/**'
               - 'nextflow/vcf_prepper/**'
+              - 'src/rust/ensembl/**'
               - '.github/**'
 
   vcf_prepper:
@@ -150,6 +151,8 @@ jobs:
           done
 
           # install ucsc tools
+          wget -q https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/bigWigToBedGraph
+          sudo install -m 755 bigWigToBedGraph /usr/local/bin/bigWigToBedGraph
           wget -q https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/bigBedToBed
           sudo install -m 755 bigBedToBed /usr/local/bin/bigBedToBed
           wget https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/bedToBigBed
@@ -170,7 +173,7 @@ jobs:
       - name: setup Python dependencies
         run: |
           python3 -m pip install -r requirements.txt ../../src/python pytest jsonschema
-          python3 -m pytest tests/test_configs.py
+          python3 -m pytest tests/test_configs.py tests/test_synonyms.py tests/test_http_staging.py
 
       - name: setup Perl dependencies
         run: |
@@ -207,6 +210,9 @@ jobs:
           # add PERL5LIB to env variable
           echo "PERL5LIB=$PERL5LIB" >> $GITHUB_ENV
 
+      - name: Build native track converters from locked sources
+        run: make track-tools
+
       - name: test
         run: |
           export FTP_NFS_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/tests/testdata
@@ -221,12 +227,17 @@ jobs:
             --ci \
             --profile github | tee nf-test.txt
 
+      - name: Check coverage reporting offline
+        run: bash ../../.github/scripts/test_nftest_coverage.sh
+
       - name: Add coverage reports
-        if: ${{ github.event_name == 'pull_request' }}
-        continue-on-error: true
         env:
+          COMMENT_ENABLED: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          COVERAGE_THRESHOLD: ${{ vars.NF_TEST_COVERAGE_THRESHOLD }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          export EXPECTED_NF_FILES
+          EXPECTED_NF_FILES=$(git ls-files -- '*.nf' | awk 'END {print NR}')
           bash ${GITHUB_WORKSPACE}/.github/scripts/nftest_coverage_comment.sh nf-test.txt
 
   python:

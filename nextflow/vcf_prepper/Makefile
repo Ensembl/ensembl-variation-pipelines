@@ -40,3 +40,12 @@ clean: \
 install-deps: .venv/ \
 	$(call print-help,install-deps,Install package and all dependencies into the virtualenv.)
 	.venv/bin/python -m pip install . ../../src/python
+
+TRACK_BIN ?= bin
+.PHONY: track-tools vcf_to_bed bed_to_wig
+track-tools: vcf_to_bed bed_to_wig
+
+vcf_to_bed bed_to_wig:
+	cargo build --locked --release --manifest-path ../../src/rust/ensembl/$@/Cargo.toml
+	mkdir -p "$(TRACK_BIN)"
+	install -m 755 ../../src/rust/ensembl/$@/target/release/$@ "$(TRACK_BIN)/$@"

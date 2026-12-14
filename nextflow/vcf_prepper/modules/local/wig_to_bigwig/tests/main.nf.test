@@ -29,7 +29,7 @@ nextflow_process {
                 // use moduleDir for consistent snapshot
                 def tmp_dir = "${moduleDir}/tests/temp"
                 file(tmp_dir).mkdirs()
-                
+
                 def meta = [
                     "source": "test",
                     "chrom_sizes": "${moduleDir}/tests/testdata/homo_sapiens_GRCh38.chrom.sizes",
@@ -44,18 +44,25 @@ nextflow_process {
 
         then {
             assert process.success
-            
+
             // the output is generated at the genome tracks dir
 			// assert for single source we symlink the focus track
             def tmp_dir = "${moduleDir}/tests/temp"
 			assert file(tmp_dir + "/variant-test-summary.bw").exists()
 			assert file(tmp_dir + "/variant-summary.bw").exists()
-			assert file(tmp_dir + "/variant-summary.bw").getCanonicalPath() == 
+			assert file(tmp_dir + "/variant-summary.bw").getCanonicalPath() ==
 				(projectDir + "/modules/local/wig_to_bigwig/tests/temp/variant-test-summary.bw")
 
             def output_file = process.out.get(0).get(0)
             assert file(output_file).name == "variant-test-summary.bw"
-            assert path(output_file).md5 == "d7c4b877e112de820926797cb211bad8"
+            def reader = ["bigWigToBedGraph", process.out[0][0].toString(), "stdout"].execute()
+            def decoded = reader.text.readLines()
+            assert reader.waitFor() == 0
+            assert decoded == [
+                "1\t0\t99\t0", "1\t99\t100\t3", "1\t100\t101\t0",
+                "1\t101\t102\t1", "1\t102\t110\t0", "1\t110\t111\t1",
+                "2\t0\t399\t0", "2\t399\t400\t1", "2\t400\t401\t2"
+            ]
 		}
     }
 }

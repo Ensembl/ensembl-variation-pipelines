@@ -167,7 +167,8 @@ jobs:
 
       - name: setup Python dependencies
         run: |
-          python3 -m pip install -r requirements.txt ../../src/python
+          python3 -m pip install -r requirements.txt ../../src/python pytest jsonschema
+          python3 -m pytest tests/test_configs.py
 
       - name: setup Perl dependencies
         run: |

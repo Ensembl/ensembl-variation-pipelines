@@ -29,8 +29,11 @@
             }
         ]
     },
-    "custom_annotaions": {
+    "custom_annotations": {
         "conf": [
+            {
+                "name": "frequency"
+            }
         ]
     }
 }

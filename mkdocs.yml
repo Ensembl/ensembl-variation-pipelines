@@ -1,0 +1,8 @@
+site_name: Ensembl variation pipelines
+repo_url: https://github.com/Ensembl/ensembl-variation-pipelines
+nav:
+  - Configured VCF prepper: index.md
+  - Testing and outputs: testing.md
+markdown_extensions:
+  - fenced_code
+  - tables

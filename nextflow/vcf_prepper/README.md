@@ -1,6 +1,10 @@
 # vcf_prepper
 
-Generates and process data required for the new Ensembl website.
+Prepare annotated VCFs, statistics and browser tracks for Ensembl.
+
+For JSON-driven annotation, see the [configured workflow guide](../../docs/index.md).
+The options below describe the original workflow, selected when `--vep_config`
+is omitted.
 
 ## Pre-requisite
 
@@ -40,7 +44,7 @@ curl https://sh.rustup.rs -sSf | sh
 Example command:
 
 ```
-module add nextflow-22.10.1-gcc-11.2.0-ju5saqw
+# Load Nextflow 24.04.3 or later in your cluster environment
 
 nextflow \
 run ${ENSEMBL_ROOT}/ensembl-variation-pipelines/nextflow/vcf_prepper \
@@ -333,6 +337,7 @@ Run `make install-deps` and `source .venv/bin/activate` here. Alternatively,
 build the Python and HTS process image from the repository root with
 `docker build -f nextflow/vcf_prepper/Dockerfile -t vcf-prepper .`.
 VEP, the Ensembl checkouts and UCSC track tools are supplied separately.
-For tests set ENSEMBL_ROOT_DIR to the parent of the Ensembl checkouts and
+For tests keep dependencies outside this pipeline directory so nf-test counts only pipeline files.
+Set ENSEMBL_ROOT_DIR to the parent of the Ensembl checkouts and
 run `nf-test test . --profile local --coverage`. Use a disposable MySQL
 instance with the two dumps under tests/testdata loaded as named in test_db.ini.

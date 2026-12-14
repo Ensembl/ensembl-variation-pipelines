@@ -1,0 +1,172 @@
+/*
+ * See the NOTICE file distributed with this work for additional information
+ * regarding copyright ownership.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+
+nextflow_pipeline {
+
+    name "Test workflow VCF_PREPPER"
+    script "../main.nf"
+    tag "pipeline"
+
+    test("skips - all") {
+
+        when {
+            params {
+				input_config = "${projectDir}/tests/testdata/input_config.json"
+				vep_config = "${projectDir}/tests/testdata/vep_config.json"
+				ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                skip_vep = 1
+                skip_tracks = 1
+                skip_stats = 1
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.contains("Nothing to do...")
+        }
+    }
+
+
+    test("publish statistics for two sources with VEP and tracks disabled") {
+        when {
+            params {
+                output_dir = "${workDir}/output"
+                temp_dir = "${workDir}/temp"
+                input_config = "${workDir}/sources.json"
+                def source = [genome_uuid: 'fixture', species: 'homo_sapiens', assembly: 'GRCh38',
+                    file_type: 'local', file_location: "${projectDir}/modules/local/summary_stats/tests/testdata/test.vcf_VEP.vcf.gz"]
+                file(input_config).text = groovy.json.JsonOutput.toJson(
+                    [human: [source + [source_name: 'EVA'], source + [source_name: 'dbSNP']]])
+                vep_config = "${projectDir}/tests/testdata/vep_config_missing_confs.json"
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                version = 110
+                skip_vep = 1
+                skip_tracks = 1
+                population_data_file = ""
+            }
+        }
+        then {
+            assert workflow.success
+            for (name in ['EVA', 'dbSNP']) {
+                def output = "${workDir}/output/api/fixture/variation_${name}.vcf.gz"
+                assert path(output).vcf.variants.size() == 1
+                assert file(output + '.tbi').length() > 0
+            }
+        }
+    }
+
+    test("annotate one source and publish a CSI without tracks or statistics") {
+        when {
+            params {
+                output_dir = "${workDir}/annotated"
+                temp_dir = "${workDir}/resources"
+                input_config = "${projectDir}/tests/testdata/input_config.json"
+                vep_config = "${projectDir}/tests/testdata/vep_config_missing_confs.json"
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                version = 110
+                bin_size = 10
+                skip_tracks = 1
+                skip_stats = 1
+            }
+        }
+        then {
+            assert workflow.success
+            def output = "${workDir}/annotated/api/2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb/variation.vcf.gz"
+            assert file(output + '.csi').length() > 0
+            // The pinned nft-vcf reader cannot parse VCF 4.4.
+            def records = path(output).linesGzip.findAll { !it.startsWith('#') }
+            assert records.size() == 1
+            assert records[0].startsWith('1\t230710048\trs699\t')
+            assert records[0].contains('CSQ=')
+        }
+    }
+
+    for (mode in ['all', 'vep_tracks', 'vep_stats', 'tracks_stats', 'tracks', 'empty', 'empty_annotated']) {
+        def scenario = mode
+        test("configured outputs - ${scenario}") {
+            when {
+                params {
+                    output_dir = "${workDir}/results"
+                    temp_dir = "${workDir}/prepared"
+                    def data = "${projectDir}/tests/testdata"
+                    ini_file = "${data}/test_db.ini"
+                    bin_size = 10
+                    skip_vep = scenario in ['tracks', 'tracks_stats', 'empty_annotated'] ? 1 : 0
+                    skip_tracks = scenario == 'vep_stats' ? 1 : 0
+                    skip_stats = scenario in ['tracks', 'vep_tracks'] ? 1 : 0
+                    vep_config = scenario == 'all' ? "${data}/vep_config.json" : "${data}/vep_config_missing_confs.json"
+                    input_config = "${workDir}/inputs.json"
+                    def inputs = new groovy.json.JsonSlurper().parse(file("${data}/input_config.json"))
+                    def name = scenario.startsWith('empty') ? 'empty' : skip_vep ? 'annotated' : 'small'
+                    inputs.homo_sapiens_grch38[0].file_location = "${data}/${name}.vcf.gz"
+                    file(input_config).text = groovy.json.JsonOutput.toJson(inputs)
+                    if (skip_vep) population_data_file = ""
+                    if (scenario == 'all') {
+                        population_data_file = "${workDir}/population.json"
+                        def entry = [short_name: 'Fixture', file_location: "${data}/##ASSEMBLY_ACC##.vcf.gz",
+                            include_fields: [[fields: [af:'AF']]], representative_af_field: 'AF']
+                        file(population_data_file).text = groovy.json.JsonOutput.toJson(
+                            [homo_sapiens: [[name:'Test', representative:true, files:[entry]]]])
+                    }
+                }
+            }
+            then {
+                assert workflow.success
+                def uuid = '2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb'
+                def api = "${workDir}/results/api/${uuid}/variation.vcf.gz"
+                def base = "${workDir}/results/tracks/${uuid}/variant"
+                def publish = !scenario.startsWith('empty') && scenario != 'tracks'
+                def tracks = !scenario.startsWith('empty') && scenario != 'vep_stats'
+                assert file(api).exists() == publish
+                for (suffix in ['-details.bb', '-summary.bw', '-dbsnp-details.bb', '-dbsnp-summary.bw']) {
+                    assert (file(base + suffix).length() > 0) == tracks
+                }
+                if (publish) {
+                    assert file(api + (scenario == 'tracks_stats' ? '.tbi' : '.csi')).length() > 0
+                    def lines = path(api).linesGzip
+                    def records = lines.findAll { !it.startsWith('#') }
+                    assert records.size() == 1
+                    assert records[0].contains('CSQ=')
+                    assert lines.any { it.startsWith('##INFO=<ID=NTCSQ,') } == (scenario != 'vep_tracks')
+                    if (scenario == 'all') {
+                        def csq = lines.find { it.startsWith('##INFO=<ID=CSQ,') }
+                        assert csq.contains('CADD_PHRED') && csq.contains('SpliceAI_pred')
+                        assert csq.contains('Fixture_AF')
+                        assert records[0].contains('|12.3|')
+                        assert records[0].contains('RAF=0.25')
+                    }
+                }
+            }
+        }
+    }
+
+    test("reject unsupported factory before scheduling") {
+        when {
+            params {
+                vep_config = "${workDir}/bad.json"
+                file(vep_config).text = '{"annotation_source":{"cache":{"factory":"current"}}}'
+                input_config = "${projectDir}/tests/testdata/input_config.json"
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains('Invalid configured launch') }
+            assert workflow.stdout.any { it.contains('annotation_source.cache.factory') }
+        }
+    }
+}

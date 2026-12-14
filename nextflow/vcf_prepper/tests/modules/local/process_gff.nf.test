@@ -1,0 +1,29 @@
+nextflow_process {
+    name "Legacy GFF preparation"
+    script "modules/local/process_gff.nf"
+    process "PROCESS_GFF"
+
+    test("reuse a sorted GFF and its CSI without consulting the mirror") {
+        when {
+            params {
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                overwrite_gff = false
+            }
+            process {
+                """
+                def gff = file("${workDir}/sorted_genes.gff3.gz")
+                gff.text = 'existing GFF'
+                file("${workDir}/sorted_genes.gff3.gz.csi").text = 'existing CSI'
+                input[0] = [genome:'local', genome_uuid:'not-in-metadata',
+                            genome_temp_dir:"${workDir}", gff_dir:"${workDir}"]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out[0][0] == 'local'
+            assert file("${workDir}/sorted_genes.gff3.gz").text == 'existing GFF'
+            assert file("${workDir}/sorted_genes.gff3.gz.csi").text == 'existing CSI'
+        }
+    }
+}

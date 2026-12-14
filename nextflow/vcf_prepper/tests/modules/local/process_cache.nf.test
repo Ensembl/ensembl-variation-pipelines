@@ -1,0 +1,28 @@
+nextflow_process {
+    name "Legacy cache preparation"
+    script "modules/local/process_cache.nf"
+    process "PROCESS_CACHE"
+
+    test("reuse the matching release and assembly without replacing its contents") {
+        when {
+            params {
+                version = 110
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                overwrite_cache = false
+            }
+            process {
+                """
+                def existing = file("${workDir}/homo_sapiens/110_GRCh38")
+                existing.mkdirs()
+                existing.resolve('info.txt').text = 'local cache'
+                input[0] = [genome:'human', species:'homo_sapiens', assembly:'GRCh38', cache_dir:"${workDir}"]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out[0][0] == 'human'
+            assert file("${workDir}/homo_sapiens/110_GRCh38/info.txt").text == 'local cache'
+        }
+    }
+}

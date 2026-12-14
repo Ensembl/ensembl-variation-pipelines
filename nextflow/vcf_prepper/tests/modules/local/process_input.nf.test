@@ -1,0 +1,27 @@
+nextflow_process {
+    name "Legacy local VCF input"
+    script "modules/local/process_input.nf"
+    process "PROCESS_INPUT"
+
+    for (kind in ['tbi', 'csi']) {
+        test("pair a local VCF with its ${kind} sidecar") {
+            def source = kind == 'tbi' ? 'tests/data/test_runvep.vcf.gz' : 'tests/testdata/test.vcf.gz'
+            when {
+                process {
+                    """
+                    input[0] = tuple([file_type:'local', source:'EVA'], "${projectDir}/${source}")
+                    """
+                }
+            }
+            then {
+                assert process.success
+                def row = process.out[0][0]
+                assert row[0].index_type == kind
+                assert row[0].source == 'EVA'
+                assert row[1] == "${projectDir}/${source}"
+                assert row[2] == "${row[1]}.${kind}"
+                assert file(row[2]).length() > 0
+            }
+        }
+    }
+}

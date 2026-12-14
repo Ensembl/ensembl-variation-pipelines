@@ -18,9 +18,11 @@ on: [pull_request]
 
 permissions:
   contents: read
+  pull-requests: read
 
 env:
-  ENSEMBL_ROOT_DIR: repos
+  # Keep third-party Nextflow scripts outside the nf-test coverage root.
+  ENSEMBL_ROOT_DIR: ${{ github.workspace }}/repos
 
 jobs:
   check-changes:
@@ -73,22 +75,22 @@ jobs:
         with:
           repository: Ensembl/ensembl-vep
           ref: main
-          path: 'nextflow/vcf_prepper/repos/ensembl-vep'
+          path: 'repos/ensembl-vep'
       - uses: actions/checkout@v7
         with:
           repository: Ensembl/ensembl
           ref: main
-          path: 'nextflow/vcf_prepper/repos/ensembl'
+          path: 'repos/ensembl'
       - uses: actions/checkout@v7
         with:
           repository: Ensembl/ensembl-variation
           ref: main
-          path: 'nextflow/vcf_prepper/repos/ensembl-variation'
+          path: 'repos/ensembl-variation'
       - uses: actions/checkout@v7
         with:
           repository: Ensembl/VEP_plugins
           ref: main
-          path: 'nextflow/vcf_prepper/repos/VEP_plugins'
+          path: 'repos/VEP_plugins'
       - uses: nf-core/setup-nextflow@v3
         with:
           version: '24.04.3'
@@ -125,7 +127,7 @@ jobs:
           wget -q https://github.com/samtools/htslib/releases/download/${HTSLIB_VERSION}/htslib-${HTSLIB_VERSION}.tar.bz2
           tar -xjf htslib-${HTSLIB_VERSION}.tar.bz2
           cd htslib-${HTSLIB_VERSION}
-          
+
           ./configure --prefix=/usr/local
           make -j$(nproc)
           sudo make install
@@ -165,10 +167,10 @@ jobs:
           BIOPERL_VERSION=release-1-6-924
           HTSLIB_VERSION=1.19
           BIOHTS_VERSION=2.11
-          LIB_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/repos/ensembl-vep/modules/
+          LIB_DIR=${ENSEMBL_ROOT_DIR}/ensembl-vep/modules/
 
           # add module path to PERL5LIB
-          for lib_path in ${GITHUB_WORKSPACE}/nextflow/vcf_prepper/repos/ensembl*/modules 
+          for lib_path in ${ENSEMBL_ROOT_DIR}/ensembl*/modules
           do
             PERL5LIB=${lib_path}:$PERL5LIB
           done
@@ -198,14 +200,13 @@ jobs:
 
       - name: test
         run: |
-          export ENSEMBL_ROOT_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/repos
           export FTP_NFS_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/tests/testdata
           export OLD_FTP_NFS_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/tests/testdata
           export PLUGIN_DATA_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/modules/local/vep_config/plugins/tests/testdata
-          
+
           sed -i -e 's|\${BASE_DIR}|'"$GITHUB_WORKSPACE"'|g' ${GITHUB_WORKSPACE}/nextflow/vcf_prepper/tests/testdata/input_config.json
           sed -i -e 's|\${BASE_DIR}|'"$GITHUB_WORKSPACE"'|g' ${GITHUB_WORKSPACE}/nextflow/vcf_prepper/subworkflows/local/run_vep/tests/testdata/test_vep_config.ini
-          
+
           nf-test test . \
             --coverage \
             --ci \
@@ -218,3 +219,49 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bash ${GITHUB_WORKSPACE}/.github/scripts/nftest_coverage_comment.sh nf-test.txt
+
+  python:
+    runs-on: ubuntu-latest
+    needs: check-changes
+    if: needs.check-changes.outputs.python == 'true'
+    permissions:
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: src/python
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ''
+          MYSQL_ALLOW_EMPTY_PASSWORD: true
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=3
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: src/python/.python-version
+      - name: setup Python dependencies
+        run: |
+          python3 -m pip install -e .[test]
+      - name: pytest
+        run: |
+          python3 -m coverage run --source=ensembl -m pytest tests/variation_utils
+      - name: Add coverage reports
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COVERAGE_THRESHOLD: ${{ vars.PYTHON_COVERAGE_THRESHOLD }}
+        run: |
+          python3 -m coverage lcov -o coverage.lcov
+          bash ${GITHUB_WORKSPACE}/.github/scripts/py_coverage_comment.sh coverage.lcov

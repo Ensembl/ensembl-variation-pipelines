@@ -81,7 +81,7 @@ $MARKER
 ### 🧪 nf-test Coverage Report
 
 **Total coverage:** **${TOTAL_COVERAGE}%**  
-**Lines:** $HIT_FILES / $TOTAL_FILES  
+**Files:** $HIT_FILES / $TOTAL_FILES
 **Status:** $STATUS_ICON $STATUS_TEXT
 EOF
 )

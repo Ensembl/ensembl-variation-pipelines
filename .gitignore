@@ -5,3 +5,17 @@
 **/__pycache__
 **/.python-version
 .vscode/
+
+.coverage
+coverage.lcov
+.pytest_cache/
+.venv/
+dist/
+
+.ruff_cache/
+.nextflow.log*
+nextflow/vcf_prepper/work/
+nextflow/vcf_prepper/reports/
+nextflow/vcf_prepper/tracks/
+nextflow/vcf_prepper/tmp/
+nextflow/vcf_prepper/api/

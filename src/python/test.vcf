@@ -1,0 +1,6 @@
+##fileformat=VCFv4.2
+##contig=<ID=1,length=1000>
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+1	5	.	A	G	.	PASS	.
+1	15	.	TC	T	.	PASS	.
+1	25	.	G	GA	.	PASS	.

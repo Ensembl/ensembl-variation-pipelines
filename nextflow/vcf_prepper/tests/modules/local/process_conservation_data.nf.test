@@ -1,0 +1,27 @@
+nextflow_process {
+    name "Legacy conservation data"
+    script "modules/local/process_conservation_data.nf"
+    process "PROCESS_CONSERVATION_DATA"
+
+    test("preserve an existing assembly-specific score file when overwrite is off") {
+        when {
+            params {
+                version = 110
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                overwrite_conservation = false
+            }
+            process {
+                """
+                file("${workDir}/gerp_conservation_scores.homo_sapiens.GRCh38.bw").text = 'local scores'
+                input[0] = [genome:'human', species:'homo_sapiens', assembly:'GRCh38',
+                            conservation_data_dir:"${workDir}"]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out[0][0] == 'human'
+            assert file("${workDir}/gerp_conservation_scores.homo_sapiens.GRCh38.bw").text == 'local scores'
+        }
+    }
+}

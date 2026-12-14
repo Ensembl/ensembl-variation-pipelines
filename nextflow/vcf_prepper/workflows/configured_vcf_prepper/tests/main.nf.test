@@ -1,0 +1,45 @@
+nextflow_process {
+    name "API publication"
+    script "../main.nf"
+    process "PUBLISH_API"
+
+    test("publish variation") {
+        when {
+            process {
+                """
+                def meta = [genome_api_outdir: "${workDir}/api", index_type: 'tbi',
+                            multiple_source: false, source: 'EVA']
+                def vcf = "${projectDir}/modules/local/summary_stats/tests/testdata/test.vcf_VEP.vcf.gz"
+                input[0] = tuple(meta, file(vcf), file(vcf + '.tbi'))
+                """
+            }
+        }
+        then {
+            assert process.success
+            def row = process.out[0][0]
+            assert file(row[1]).name == 'variation.vcf.gz'
+            assert file(row[2]).name == 'variation.vcf.gz.tbi'
+            assert file(row[2]).length() > 0
+        }
+    }
+
+    test("publish variation_EVA") {
+        when {
+            process {
+                """
+                def meta = [genome_api_outdir: "${workDir}/api", index_type: 'tbi',
+                            multiple_source: true, source: 'EVA']
+                def vcf = "${projectDir}/modules/local/summary_stats/tests/testdata/test.vcf_VEP.vcf.gz"
+                input[0] = tuple(meta, file(vcf), file(vcf + '.tbi'))
+                """
+            }
+        }
+        then {
+            assert process.success
+            def row = process.out[0][0]
+            assert file(row[1]).name == 'variation_EVA.vcf.gz'
+            assert file(row[2]).name == 'variation_EVA.vcf.gz.tbi'
+            assert file(row[2]).length() > 0
+        }
+    }
+}

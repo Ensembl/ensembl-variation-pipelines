@@ -275,7 +275,8 @@ def main(args=None):
         for csq in csqs.split(","):
             csq_values = csq.split("|")
 
-            allele_num = csq_values[csq_header_idx.get("ALLELE_NUM", 1)]
+            # Without ALLELE_NUM there can only be one alternate allele.
+            allele_num = csq_values[csq_header_idx["ALLELE_NUM"]] if "ALLELE_NUM" in csq_header_idx else "1"
             if allele_num not in items_per_allele:
                 items_per_allele[allele_num] = {item: set() for item in PER_ALLELE_FIELDS}
 

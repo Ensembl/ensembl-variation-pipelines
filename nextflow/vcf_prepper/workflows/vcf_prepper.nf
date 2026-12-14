@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
+
 //
 // Workflow to run Ensembl Variation vcf prepper Pipeline
 // The Goal of this workflow is to process and annotate VCF files and generate related track files for genome browser
@@ -35,13 +35,13 @@ include { SUMMARY_STATS } from "../modules/local/summary_stats/main.nf"
 
 def parse_config (config) {
   def input_set = []
-  
+
   config.keySet().each { genome ->
     def source_data = params.config.get(genome)
     def multiple_source = source_data.size() > 1 ? true : false
     source_data.each { source_datum ->
       def vcf = source_datum.file_location
-      
+
       def meta = [:]
       meta.genome = genome
       meta.genome_uuid = source_datum.genome_uuid
@@ -62,14 +62,14 @@ def parse_config (config) {
       }
 
       meta.release_id = source_datum.release_id ?: params.release_id
-      
+
       meta.file_base_name = file(vcf).simpleName
       meta.file_extensions = file(vcf).name.substring(file(vcf).simpleName.length())
 
       input_set.add([meta, vcf])
-    }  
+    }
   }
-  
+
   return input_set
 }
 
@@ -117,17 +117,17 @@ workflow VCF_PREPPER {
 
   input_set = parse_config(params.config)
   ch_input = channel.fromList( input_set )
-  
+
   // setup
   CREATE_RANK_FILE( params.rank_file )
   PREPARE_GENOME( ch_input )
-    
+
   // api files
   if (!params.skip_vep) {
     // pre-process
     UPDATE_FIELDS( PREPARE_GENOME.out )
     REMOVE_VARIANTS( UPDATE_FIELDS.out )
-    
+
     // run vep
     RUN_VEP( REMOVE_VARIANTS.out )
 
@@ -137,7 +137,7 @@ workflow VCF_PREPPER {
     COUNT_VCF_VARIANT.out
     .map {
       meta, vcf, vcf_index, variant_count ->
-        // if vcf has no variant - remove output directories and filter channel 
+        // if vcf has no variant - remove output directories and filter channel
         if ( variant_count.equals("0") ) {
           file(meta.genome_api_outdir).delete()
           file(meta.genome_tracks_outdir).delete()
@@ -160,7 +160,7 @@ workflow VCF_PREPPER {
     // create bed from VCF
     // TODO: vcf_to_bed maybe faster without SPLIT_VCF - needs benchmarking
     SPLIT_VCF( ch_post_api )
-    VCF_TO_BED( CREATE_RANK_FILE.out, SPLIT_VCF.out.transpose() )
+    VCF_TO_BED( CREATE_RANK_FILE.out, SPLIT_VCF.out.map { meta, vcf, index -> tuple(meta, vcf) } )
     CONCAT_BEDS( VCF_TO_BED.out.groupTuple() )
 
     // create source tracks
@@ -172,7 +172,7 @@ workflow VCF_PREPPER {
     // if track generation is run vep-ed VCF file move needs to wait for this step to finish
     SPLIT_VCF.out
     .map {
-      meta, _splits ->
+      meta, _splits, _index ->
         [meta]
     }
     .set { ch_split_finish }
@@ -219,7 +219,7 @@ workflow VCF_PREPPER {
           "${meta.genome_api_outdir}/variation_${meta.source}.vcf.gz"
           : "${meta.genome_api_outdir}/variation.vcf.gz"
         def new_vcf_index = "${new_vcf}.${meta.index_type}"
-        
+
         // in -resume vcf and vcf_index may not exists as already renamed
         // moveTo instead of renameTo - in -resume dest file may exists from previous run
         if ( file(vcf).exists() && file(vcf_index).exists() ) {

@@ -1,0 +1,30 @@
+name: Build and check pipeline tools
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tool: [merge_bed, vcf_to_bed]
+    defaults:
+      run:
+        working-directory: src/rust/ensembl/${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo build --release --locked
+      - run: cargo test --locked
+      - run: cargo clippy --locked
+      - run: cargo fmt --check
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: src/python/.python-version
+      - run: python -m pip install build ruff
+      - run: python -m build src/python
+      - run: ruff check --select E9,F63,F7,F82 src/python

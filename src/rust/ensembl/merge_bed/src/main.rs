@@ -13,8 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
-use std::{io::{BufReader, BufRead, Write}, fs::File, env, collections::{HashSet}};
+
+use std::{
+    collections::HashSet,
+    env,
+    fs::File,
+    io::{BufRead, BufReader, Write},
+};
 
 fn main() {
     // read cli arguments
@@ -26,26 +31,32 @@ fn main() {
     while file_counter < args.len() {
         let reader = BufReader::new(File::open(&args[file_counter]).unwrap());
         for line in reader.lines() {
-            
-            let parts = line.unwrap().split(" ").map(|s| s.to_string()).collect::<Vec<_>>();
-            
+            let parts = line
+                .unwrap()
+                .split(" ")
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>();
+
             if !current_ids.contains(&parts[3]) {
-                write!(out, "{} {} {} {} {} {} {} {} {}\n",
-                    parts[0], 
+                write!(
+                    out,
+                    "{} {} {} {} {} {} {} {} {}\n",
+                    parts[0],
                     parts[1],
                     parts[2],
-                    parts[3], 
-                    parts[4], 
+                    parts[3],
+                    parts[4],
                     parts[5],
                     parts[6],
                     parts[7],
                     parts[8]
-                ).unwrap();
-                
+                )
+                .unwrap();
+
                 current_ids.insert(parts[3].clone());
             }
         }
-        
+
         file_counter += 1;
     }
 }

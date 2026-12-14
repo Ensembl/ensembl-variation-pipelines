@@ -13,28 +13,38 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
-use std::{io::{BufReader,Write}, fs::File, process::exit, collections::HashMap, collections::HashSet};
-use vcf::{VCFError, VCFReader, VCFHeader};
-use flate2::read::MultiGzDecoder;
+
 use clap::Parser;
+use flate2::read::MultiGzDecoder;
+use std::{
+    collections::HashMap,
+    collections::HashSet,
+    fs::File,
+    io::{BufReader, Write},
+    process::exit,
+};
+use vcf::{VCFError, VCFHeader, VCFReader};
 
 #[derive(Parser, Debug)]
 #[command(version)]
 struct Args {
-    #[arg(short, long, help="VCF file to convert")]
+    #[arg(short, long, help = "VCF file to convert")]
     vcf: String,
-    #[arg(short, long, help="Output bed file")]
+    #[arg(short, long, help = "Output bed file")]
     output: String,
-    #[arg(short, long, help="JSON file with consequence ranks")]
+    #[arg(short, long, help = "JSON file with consequence ranks")]
     rank: String,
-    #[arg(short, long, help="JSON file specifying required bed fields with metadata")]
+    #[arg(
+        short,
+        long,
+        help = "JSON file specifying required bed fields with metadata"
+    )]
     bed_fields: String,
-    #[arg(short, long, help="VCF contains structural variant")]
-    structural_variant: bool
+    #[arg(short, long, help = "VCF contains structural variant")]
+    structural_variant: bool,
 }
 
-const VARIANTGROUP : [(&str, u8); 45] = [
+const VARIANTGROUP: [(&str, u8); 45] = [
     ("frameshift_variant", 1),
     ("inframe_deletion", 1),
     ("inframe_insertion", 1),
@@ -79,10 +89,10 @@ const VARIANTGROUP : [(&str, u8); 45] = [
     ("TFBS_translocation", 4),
     ("upstream_gene_variant", 5),
     ("downstream_gene_variant", 5),
-    ("intergenic_variant", 5)
+    ("intergenic_variant", 5),
 ];
 
-const SV_VARIANTGROUP : [(&str, u8); 32] = [
+const SV_VARIANTGROUP: [(&str, u8); 32] = [
     ("Alu_deletion", 11),
     ("Alu_insertion", 13),
     ("HERV_deletion", 11),
@@ -114,7 +124,7 @@ const SV_VARIANTGROUP : [(&str, u8); 32] = [
     ("translocation", 12),
     ("deletion", 11),
     ("indel", 15),
-    ("insertion", 13)
+    ("insertion", 13),
 ];
 
 struct WritableFields {
@@ -129,7 +139,7 @@ struct WritableFields {
     severity: bool,
     severity_rank: bool,
     extent: bool,
-    short_alt: bool
+    short_alt: bool,
 }
 
 struct Line {
@@ -144,23 +154,22 @@ struct Line {
     severity: String,
     severity_rank: u8,
     extent: u64,
-    short_alt: bool
+    short_alt: bool,
 }
 
 impl Line {
     fn compatible(&self, other: &Line) -> bool {
-        self.chromosome == other.chromosome &&
-        self.id == other.id &&
-        self.start == other.start &&
-        self.reference == other.reference &&
-        self.variety == other.variety
+        self.chromosome == other.chromosome
+            && self.id == other.id
+            && self.start == other.start
+            && self.reference == other.reference
+            && self.variety == other.variety
     }
-    
+
     fn redundant(&self, other: &Line) -> bool {
-        self.id == other.id && 
-        self.variety != other.variety 
+        self.id == other.id && self.variety != other.variety
     }
-    
+
     fn merge(&mut self, mut more: Option<Line>, out: &mut File, wfields: &WritableFields) {
         // merge new line if not empty (and a Line instance)
         if let Some(ref mut more) = more {
@@ -177,30 +186,33 @@ impl Line {
                 }
                 return;
             }
-            
+
             // if somehow with same rs id we have different variety of variant we skip the later ones
             if self.redundant(more) {
-                return
+                return;
             }
         }
-        
+
         // if new Line is not compatible with the current one it is a new variant
         // print out the current line
         if self.alts.len() > 0 {
             let alts = Vec::from_iter(self.alts.clone());
-            write!(out, "{} {} {} {} {} {} {} {}",
-                self.chromosome, 
-                self.start, 
+            write!(
+                out,
+                "{} {} {} {} {} {} {} {}",
+                self.chromosome,
+                self.start,
                 self.end,
-                self.id, 
-                self.variety, 
+                self.id,
+                self.variety,
                 self.reference,
-                alts.join(","), 
+                alts.join(","),
                 self.group
-            ).unwrap();
+            )
+            .unwrap();
             // allowing only 3 configurable fields as I don't wanna write lot
             // of if's - need an efficient way of doing it
-            if wfields.severity { 
+            if wfields.severity {
                 write!(out, " {}", self.severity).unwrap();
             }
             if wfields.extent {
@@ -211,7 +223,7 @@ impl Line {
             }
             write!(out, "\n").unwrap();
         }
-        
+
         // make the new Line as the current one
         if let Some(more) = more {
             *self = more;
@@ -221,13 +233,11 @@ impl Line {
 
 fn gen_csq_info_idx(header: &VCFHeader) -> HashMap<&str, usize> {
     let csq_info_desc = match header.info("CSQ".as_bytes()) {
-        Some(csq_info) => {
-            match str::from_utf8(csq_info.description) {
-                Ok(desc) => desc,
-                Err(_) => {
-                    println!("[ERROR] cannot parse header to get INFO/CSQ");
-                    exit(1);
-                }
+        Some(csq_info) => match str::from_utf8(csq_info.description) {
+            Ok(desc) => desc,
+            Err(_) => {
+                println!("[ERROR] cannot parse header to get INFO/CSQ");
+                exit(1);
             }
         },
         None => {
@@ -245,7 +255,7 @@ fn gen_csq_info_idx(header: &VCFHeader) -> HashMap<&str, usize> {
             }
 
             tmp_csq_header_idx
-        },
+        }
         None => {
             println!("[ERROR] cannot parse header to get INFO/CSQ");
             exit(1);
@@ -258,9 +268,7 @@ fn gen_csq_info_idx(header: &VCFHeader) -> HashMap<&str, usize> {
 fn main() -> Result<(), VCFError> {
     // read cli arguments
     let args = Args::parse();
-    let mut reader = VCFReader::new(BufReader::new(MultiGzDecoder::new(File::open(
-        args.vcf
-    )?)))?;
+    let mut reader = VCFReader::new(BufReader::new(MultiGzDecoder::new(File::open(args.vcf)?)))?;
     let mut out = File::create(args.output).unwrap();
     let rank = std::fs::read_to_string(args.rank).unwrap();
     let bed_fields = std::fs::read_to_string(args.bed_fields).unwrap();
@@ -283,7 +291,7 @@ fn main() -> Result<(), VCFError> {
             exit(1);
         }
     };
-    
+
     // load bed fields json and map it to writable fields
     let bfields = serde_json::from_str::<serde_json::Value>(&bed_fields).unwrap();
     let fields = bfields.get("fields").unwrap();
@@ -299,27 +307,24 @@ fn main() -> Result<(), VCFError> {
         severity: fields.get("severity").is_some(),
         severity_rank: fields.get("severity_rank").is_some(),
         extent: fields.get("extent").is_some(),
-        short_alt: fields.get("short_alt").is_some()        
+        short_alt: fields.get("short_alt").is_some(),
     };
 
     // load consequence ranks hash
-    let csq_ranks = {
-        serde_json::from_str::<HashMap<String, String>>(&rank).unwrap()
-    };
-    
+    let csq_ranks = { serde_json::from_str::<HashMap<String, String>>(&rank).unwrap() };
+
     // load variant group hash
     let mut variant_groups = HashMap::new();
     if is_sv {
         for (csq, value) in &SV_VARIANTGROUP {
             variant_groups.insert(csq.to_string(), *value);
         }
-    } 
-    else {
+    } else {
         for (class, value) in &VARIANTGROUP {
             variant_groups.insert(class.to_string(), *value);
         }
     }
-    
+
     let mut record = reader.empty_record();
     // dummy initial value for the object to read line from vcf
     // this line is guranteed to not get printed as alt.len == 0
@@ -335,71 +340,102 @@ fn main() -> Result<(), VCFError> {
         severity: "".to_string(),
         severity_rank: 255,
         extent: 0,
-        short_alt: false
+        short_alt: false,
     };
     while reader.next_record(&mut record)? {
         // read id:
         let mut multiple_ids = false;
-        let ids = record.id.iter().map(|b| {
-            String::from_utf8(b.clone())
-        }).collect::<Result<Vec<_>,_>>().unwrap();
+        let ids = record
+            .id
+            .iter()
+            .map(|b| String::from_utf8(b.clone()))
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
         // for now - we assume a variant cannot have mutliple ids
         for id in ids.iter() {
-            if id.contains(";") { multiple_ids = true; }
+            if id.contains(";") {
+                multiple_ids = true;
+            }
         }
-        if multiple_ids { 
-            println!("[WARNING] Multiple IDs currently not supported - {0}:{1}, skipping",
-                String::from_utf8(record.chromosome.to_vec()).unwrap(), 
+        if multiple_ids {
+            println!(
+                "[WARNING] Multiple IDs currently not supported - {0}:{1}, skipping",
+                String::from_utf8(record.chromosome.to_vec()).unwrap(),
                 record.position
             );
-            continue; 
+            continue;
         }
 
         // read ref allele:
         let reference = String::from_utf8(record.reference.clone()).unwrap();
         let ref_len = reference.len() as u64;
-        
+
         // read alt alleles:
-        let alts = record.alternative.iter().map(|a| {
-            String::from_utf8(a.clone())
-        }).collect::<Result<HashSet<_>,_>>().unwrap();
-        
+        let alts = record
+            .alternative
+            .iter()
+            .map(|a| String::from_utf8(a.clone()))
+            .collect::<Result<HashSet<_>, _>>()
+            .unwrap();
+
         // read INFO/CSQ/Consequence:
-        let csq = record.info(b"CSQ").map(|csqs| {
-            csqs.iter().map(|csq| {
-                let s = String::from_utf8_lossy(csq);
-                s.split("|").nth(csqh_conseq_idx).unwrap_or("").to_string()
-            }).collect::<Vec<String>>()
-        }).unwrap_or(vec![]);
+        let csq = record
+            .info(b"CSQ")
+            .map(|csqs| {
+                csqs.iter()
+                    .map(|csq| {
+                        let s = String::from_utf8_lossy(csq);
+                        s.split("|").nth(csqh_conseq_idx).unwrap_or("").to_string()
+                    })
+                    .collect::<Vec<String>>()
+            })
+            .unwrap_or(vec![]);
         // SKIP if csq is empty
-        if csq.is_empty(){  
-            println!("[WARNING] INFO/CSQ empty - {0}:{1}, skipping",
-                String::from_utf8(record.chromosome.to_vec()).unwrap(), 
+        if csq.is_empty() {
+            println!(
+                "[WARNING] INFO/CSQ empty - {0}:{1}, skipping",
+                String::from_utf8(record.chromosome.to_vec()).unwrap(),
                 record.position
             );
-            continue; 
+            continue;
         }
-        
+
         // INFO/CSQ/VARIANT_CLASS
-        let class = record.info(b"CSQ").map(|csqs| {
-            csqs.iter().map(|csq| {
-                let s = String::from_utf8_lossy(csq);
-                s.split("|").nth(csqh_variant_class_idx).unwrap_or("").to_string()
-            }).collect::<Vec<String>>()
-        }).unwrap_or(vec![]);
-        
+        let class = record
+            .info(b"CSQ")
+            .map(|csqs| {
+                csqs.iter()
+                    .map(|csq| {
+                        let s = String::from_utf8_lossy(csq);
+                        s.split("|")
+                            .nth(csqh_variant_class_idx)
+                            .unwrap_or("")
+                            .to_string()
+                    })
+                    .collect::<Vec<String>>()
+            })
+            .unwrap_or(vec![]);
+
         // check for symbolic alt
         let mut symbolic_alts = false;
         let mut max_alt_len = 0;
         for alt in alts.iter() {
-            if alt.chars().any(|c| 
-                    c != 'A' && c != 'T' && c != 'C' && c != 'G' && c != 'N' &&
-                    c != 'a' && c != 't' && c != 'c' && c != 'g' && c != 'n'
-                ) {
+            if alt.chars().any(|c| {
+                c != 'A'
+                    && c != 'T'
+                    && c != 'C'
+                    && c != 'G'
+                    && c != 'N'
+                    && c != 'a'
+                    && c != 't'
+                    && c != 'c'
+                    && c != 'g'
+                    && c != 'n'
+            }) {
                 symbolic_alts = true;
             }
             if !is_sv && symbolic_alts {
-                println!("[ERROR] structural variant detected, but not running in structural variant mode. 
+                println!("[ERROR] structural variant detected, but not running in structural variant mode.
                     If you are running this script for structural variant please re-run setting the 4th argument field to 1.");
                 exit(1)
             }
@@ -414,13 +450,15 @@ fn main() -> Result<(), VCFError> {
             let mut variant_group = 0;
             let mut most_severe_csq = "";
             let mut most_severe_csq_rank = 255;
-            
-            /* 
+
+            /*
              * calculate most severe consequence and variant group of that consequence
              */
             for csq_str in csq.iter() {
                 for csq_here in csq_str.split("&") {
-                    let csq_rank_here = (*csq_ranks.get(csq_here).unwrap_or(&String::from("0"))).parse::<u8>().unwrap();
+                    let csq_rank_here = (*csq_ranks.get(csq_here).unwrap_or(&String::from("0")))
+                        .parse::<u8>()
+                        .unwrap();
                     if csq_rank_here < most_severe_csq_rank {
                         variant_group = *variant_groups.get(csq_here).unwrap_or(&0);
                         most_severe_csq = csq_here;
@@ -428,43 +466,49 @@ fn main() -> Result<(), VCFError> {
                     }
                 }
             }
-            
-            /* 
+
+            /*
              * calculate variant class - we store it as variety
              */
             // variety should always be same for each variant allele - VEP puts variant class at variant level (using Bio::EnsEMBL::Variation::Utils::Sequence::SO_variation_class)
             // if cannot be deduced the default value is - sequence_alteration
             let mut variety = class[0].to_string();
-            
+
             // if sequence_alteration we check if we can convert it to indel (the condition is that all the variant allele is eiter insertion or deletion or indel)
             if variety.eq(&String::from("sequence_alteration")) && !is_sv {
                 let mut convert_sequence_alteration = true;
                 for alt in alts.iter() {
-                    // note that we are not minimilizing the variant alleles here 
-                    let calc_variety = match (alt.len()<2, reference.len()<2, alt.len() == reference.len()) {
-                        (true, true, true) => { "SNV" },
-                        (true, false, false) => { "deletion" },
-                        (false, true, false) => { "insertion" },
-                        (false, false, false) => { "indel" },
-                        (false, false, true) => { "substitute" },
+                    // note that we are not minimilizing the variant alleles here
+                    let calc_variety = match (
+                        alt.len() < 2,
+                        reference.len() < 2,
+                        alt.len() == reference.len(),
+                    ) {
+                        (true, true, true) => "SNV",
+                        (true, false, false) => "deletion",
+                        (false, true, false) => "insertion",
+                        (false, false, false) => "indel",
+                        (false, false, true) => "substitute",
                         _ => todo!(),
                     };
-                    
+
                     // if any of the variant allele is SNV or substitution we will log (because this is not a regular case)
                     // and, keep the variety as sequence_alteration
-                    if calc_variety.eq(&String::from("SNV")) || calc_variety.eq(&String::from("substitute")) {
+                    if calc_variety.eq(&String::from("SNV"))
+                        || calc_variety.eq(&String::from("substitute"))
+                    {
                         println!("[WARNING] sequence_alteration variant ({0} {1}:{2}) contain variant allele of type {3}",
-                            id, 
-                            String::from_utf8(record.chromosome.to_vec()).unwrap(), 
+                            id,
+                            String::from_utf8(record.chromosome.to_vec()).unwrap(),
                             record.position,
                             calc_variety
                         );
-                
+
                         convert_sequence_alteration = false;
                         break;
                     }
                 }
-                
+
                 if convert_sequence_alteration {
                     variety = "indel".to_string();
                 }
@@ -475,7 +519,7 @@ fn main() -> Result<(), VCFError> {
              */
             // start position in bed is 0-indexed
             let mut start = record.position - 1;
-        
+
             // end in bed is exclusive
             let mut end = start + ref_len;
             if variety.eq(&String::from("insertion")) {
@@ -487,11 +531,11 @@ fn main() -> Result<(), VCFError> {
              * particular calculation for SV
              *  - update variant group and position for SVs
              *  - if non-symbolic set is_sv = false for alt bp < 50
-             *  - calculate extent 
+             *  - calculate extent
              */
             let mut extent = 0;
             let mut short_alt = false;
-         
+
             if is_sv {
                 // overwrite variant group to come from variant class instead of consequence
                 variant_group = *variant_groups.get(&variety).unwrap_or(&0);
@@ -499,59 +543,71 @@ fn main() -> Result<(), VCFError> {
                 if !symbolic_alts && max_alt_len < 50 {
                     short_alt = true;
                 }
-                
+
                 // check INFO/SVLEN or INFO/END to get the end position
-                let svlens = record.info(b"SVLEN").map(|svlen| {
-                    svlen.iter().map(|svlen| {
-                        let s = String::from_utf8_lossy(svlen);
-                        let i: i64 = s.parse().unwrap_or(0); // INFO/SVLEN can be negative in old software
-                        u64::try_from(i.abs()).unwrap_or(0)
-                    }).collect::<Vec<u64>>()
-                }).unwrap_or(vec![]);
+                let svlens = record
+                    .info(b"SVLEN")
+                    .map(|svlen| {
+                        svlen
+                            .iter()
+                            .map(|svlen| {
+                                let s = String::from_utf8_lossy(svlen);
+                                let i: i64 = s.parse().unwrap_or(0); // INFO/SVLEN can be negative in old software
+                                u64::try_from(i.abs()).unwrap_or(0)
+                            })
+                            .collect::<Vec<u64>>()
+                    })
+                    .unwrap_or(vec![]);
 
                 let max_svlen = svlens.iter().max();
                 match max_svlen {
                     // in case of INFO/SVLEN=0 or no INFO/SVLEN use INFO/END
                     Some(0) | None => {
-                        let info_end: Result<u64, _> = String::from_utf8_lossy(&record.info(b"END")
-                                    .unwrap_or(&vec![vec![]])[0])
-                                    .parse();
+                        let info_end: Result<u64, _> = String::from_utf8_lossy(
+                            &record.info(b"END").unwrap_or(&vec![vec![]])[0],
+                        )
+                        .parse();
 
                         match info_end {
-                            Ok(number) => { end = number; }
+                            Ok(number) => {
+                                end = number;
+                            }
                             Err(_) => {
                                 if symbolic_alts {
                                     println!("[WARNING] Neither SVLEN nor END can be parsed but symbolic alts used - {0}:{1}:{2}, skipping...",
-                                        String::from_utf8(record.chromosome.to_vec()).unwrap(), 
+                                        String::from_utf8(record.chromosome.to_vec()).unwrap(),
                                         record.position,
                                         id
                                     );
-                                    continue
+                                    continue;
                                 }
                             }
                         }
                     }
-                    Some(number) => { end = start + number; }
+                    Some(number) => {
+                        end = start + number;
+                    }
                 }
-                
+
                 // extend is particulary useful for symbolic alts
                 extent = end - start;
                 if !symbolic_alts && variety.eq(&String::from("insertion")) {
-                    let max_alt = alts.iter().map(|alt| {alt.len()}).max().unwrap();
+                    let max_alt = alts.iter().map(|alt| alt.len()).max().unwrap();
                     extent = u64::try_from(max_alt).unwrap() - 1;
                 }
                 if extent == 0 {
                     println!("[WARNING] Could not calculate extent for structural variant - {0}:{1}:{2}, skipping...",
-                            String::from_utf8(record.chromosome.to_vec()).unwrap(), 
+                            String::from_utf8(record.chromosome.to_vec()).unwrap(),
                             record.position,
-                            id 
+                            id
                     );
-                    continue
+                    continue;
                 }
 
                 // for insertions and breakpoints the variant is on single point
-                if variety.ends_with(&String::from("insertion")) || 
-                        variety.ends_with(&String::from("breakpoint")) {
+                if variety.ends_with(&String::from("insertion"))
+                    || variety.ends_with(&String::from("breakpoint"))
+                {
                     start += 1;
                     end = start;
                 }
@@ -569,13 +625,13 @@ fn main() -> Result<(), VCFError> {
                 severity: most_severe_csq.to_string(),
                 severity_rank: most_severe_csq_rank,
                 extent: extent,
-                short_alt: short_alt
+                short_alt: short_alt,
             };
-            
+
             lines.merge(Some(more), &mut out, &wfields);
         }
     }
-    
+
     lines.merge(None, &mut out, &wfields);
     Ok(())
 }

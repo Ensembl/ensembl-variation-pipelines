@@ -47,6 +47,8 @@ jobs:
   vcf_prepper:
     runs-on: ubuntu-latest
     needs: check-changes
+    env:
+      HTSLIB_VERSION: '1.19'
     if: needs.check-changes.outputs.vcf_prepper == 'true'
     permissions:
       contents: read
@@ -121,27 +123,31 @@ jobs:
             libbz2-dev \
             liblzma-dev \
             libcurl4-openssl-dev \
+            libncurses-dev \
             libssl-dev
 
-          # install htslib
-          HTSLIB_VERSION=1.19
-          wget -q https://github.com/samtools/htslib/releases/download/${HTSLIB_VERSION}/htslib-${HTSLIB_VERSION}.tar.bz2
-          tar -xjf htslib-${HTSLIB_VERSION}.tar.bz2
-          cd htslib-${HTSLIB_VERSION}
+          # Use the same HTSlib release for both tools and Bio::DB::HTS.
+          wget -q "https://github.com/samtools/htslib/releases/download/${HTSLIB_VERSION}/htslib-${HTSLIB_VERSION}.tar.bz2"
+          tar -xjf "htslib-${HTSLIB_VERSION}.tar.bz2"
+          (
+            cd "htslib-${HTSLIB_VERSION}"
+            ./configure --prefix=/usr/local
+            make -j"$(nproc)"
+            sudo make install
+          )
+          sudo ldconfig
 
-          ./configure --prefix=/usr/local
-          make -j$(nproc)
-          sudo make install
-
-          # install bcftools
-          BCFTOOLS_VERSION=1.19
-          wget https://github.com/samtools/bcftools/releases/download/${BCFTOOLS_VERSION}/bcftools-${BCFTOOLS_VERSION}.tar.bz2
-          tar -xjf bcftools-${BCFTOOLS_VERSION}.tar.bz2
-          cd bcftools-${BCFTOOLS_VERSION}
-
-          ./configure --prefix=/usr/local
-          make -j$(nproc)
-          sudo make install
+          for tool in bcftools samtools; do
+            wget -q "https://github.com/samtools/${tool}/releases/download/${HTSLIB_VERSION}/${tool}-${HTSLIB_VERSION}.tar.bz2"
+            tar -xjf "${tool}-${HTSLIB_VERSION}.tar.bz2"
+            (
+              cd "${tool}-${HTSLIB_VERSION}"
+              ./configure --prefix=/usr/local --with-htslib=/usr/local
+              make -j"$(nproc)"
+              sudo make install
+            )
+            "${tool}" --version | grep -Fx "Using htslib ${HTSLIB_VERSION}"
+          done
 
           # install ucsc tools
           wget https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/bedToBigBed
@@ -166,7 +172,6 @@ jobs:
       - name: setup Perl dependencies
         run: |
           BIOPERL_VERSION=release-1-6-924
-          HTSLIB_VERSION=1.19
           BIOHTS_VERSION=2.11
           LIB_DIR=${ENSEMBL_ROOT_DIR}/ensembl-vep/modules/
 

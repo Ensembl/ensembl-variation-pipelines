@@ -680,7 +680,9 @@ def get_ftp_path(
         species = "homo_sapiens"
 
     if mode == "local":
-        base = "/nfs/production/flicek/ensembl/production/ensemblftp"
+        base = os.getenv("OLD_FTP_NFS_DIR")
+        if not base or base.startswith(("http://", "https://")):
+            return None
     elif mode == "remote" and assembly == "GRCh37":
         base = "ftp.ensembl.org/pub/grch37"
     elif mode == "remote" and division == "EnsemblVertebrates":

@@ -6,7 +6,7 @@
       "assembly": "GRCh38",
       "source_name": "dbSNP",
       "file_type": "local",
-      "file_location": "/nfs/production/flicek/ensembl/variation/data/dbSNP/latest/GCF_000001405.40.gz"
+      "file_location": "inputs/GCF_000001405.40.gz"
     }
   ],
   "homo_sapiens_grch37": [
@@ -16,7 +16,7 @@
       "assembly": "GRCh37",
       "source_name": "dbSNP",
       "file_type": "local",
-      "file_location": "/nfs/production/flicek/ensembl/variation/data/dbSNP/latest/GCF_000001405.25.gz"
+      "file_location": "inputs/GCF_000001405.25.gz"
     }
   ],
   "triticum_aestivum_IWGSC": [

@@ -23,10 +23,7 @@ import re
 
 from helper import *
 
-FASTA_DIR = "/nfs/production/flicek/ensembl/variation/data/VEP/fasta"
-FASTA_FTP_BASE_DIR = (
-    "/hps/nobackup/flicek/ensembl/production/ensembl_dumps/ftp_mvp/organisms"
-)
+FASTA_DIR = os.getenv("FASTA_DIR", os.getcwd())
 FASTA_FILE_NAME = "unmasked.fa.gz"
 
 
@@ -285,7 +282,7 @@ def main(args=None):
                 )
 
             source_fasta = os.path.join(
-                FASTA_FTP_BASE_DIR,
+                os.environ["FTP_NFS_DIR"],
                 scientific_name,
                 assembly_accession,
                 "genome",

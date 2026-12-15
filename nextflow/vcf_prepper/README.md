@@ -95,7 +95,7 @@ support. It downloads the VCF and index into a separate task directory for
 each input. Both modes try `.tbi` first and fall back to `.csi`. Staging
 checks file presence and size only.
 
-- `output_dir` : (optional) Give the full path of the dir where the outputs will be generated, default: `/nfs/production/flicek/ensembl/variation/new_website`
+- `output_dir` defaults to the launch directory. Set it and optionally `temp_dir` in your run configuration. Scratch files default to `tmp` beneath the output directory.
 
 The generated VEP VCF and track files will be stored there. The directory structure would be - 
 
@@ -176,17 +176,11 @@ Config files include - FASTA, Ensembl VEP cache files, Conservation plugin data 
 
 - `rename_clinvar_ids`: (optional) If value is 1, the pipeline will try to convert id of the ClinVar VCF from ClinVar accession to ClinVar variant ID. 
 
-- `cache_dir` : (optional) Give the full path of the directory where VEP cache should be created if does not exist, default: `/nfs/production/flicek/ensembl/variation/data/VEP/tabixconverted`
+- `cache_dir` : (optional) Give the full path of the directory where VEP cache should be created if does not exist. Defaults to the genome scratch directory.
 
-For human GRCh38 and GRCh37 the default value cannot be overriden using this parameter.
+- `fasta_dir` : (optional) Give the full path of the directory where FASTA file should be created if does not exist. Defaults to the genome scratch directory.
 
-- `fasta_dir` : (optional) Give the full path of the directory where FASTA file should be created if does not exist, default: `/nfs/production/flicek/ensembl/variation/data/VEP/fasta`
-
-For human GRCh38 and GRCh37 the default value cannot be overriden using this parameter.
-
-- `conservation_data_dir` : (optional) Give the full path of the directory where Conservation plugin data file should be created if does not exist, default: `/nfs/production/flicek/ensembl/variation/data/Conservation`
-
-For human GRCh38 and GRCh37 the default value cannot be overriden using this parameter.
+- `conservation_data_dir` : (optional) Give the full path of the directory where Conservation plugin data file should be created if does not exist. Defaults to the genome scratch directory.
 
 - `rank_file` : (optional) Give the full path of the rank file to be generated and used, default: `ensembl-variation-pipelines/nextflow/vcf_prepper/assets/variation_consequnce_rank.json`
 

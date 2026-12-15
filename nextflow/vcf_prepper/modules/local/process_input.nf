@@ -15,47 +15,68 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
 
-def remote_exists(url){
-    try {
-      HttpURLConnection.setFollowRedirects(false);
-      HttpURLConnection connection = new URL(url).openConnection();
-      connection.setRequestMethod("HEAD");
-      return (connection.getResponseCode() == HttpURLConnection.HTTP_OK);
-    }
-    catch (Exception e) {
-       e.printStackTrace();
-       return false;
-    }
+def local_index_type(vcf) {
+  def inputFile = file(vcf, glob: false)
+  if (!inputFile.isFile() || inputFile.size() == 0) {
+    error "Missing or empty local VCF: ${vcf}"
+  }
+  def index_type = ['tbi', 'csi'].find { ext ->
+    def index = file("${vcf}.${ext}", glob: false)
+    index.isFile() && index.size() > 0
+  }
+  if (!index_type) {
+    error "No non-empty TBI or CSI for ${vcf}"
+  }
+  return index_type
 }
 
 process PROCESS_INPUT {
   cache false
-  errorStrategy 'retry'
-  maxRetries 3
-  
+
   input:
   tuple val(meta), val(vcf)
 
   output:
-  tuple val(meta), val(output_vcf), val("${output_vcf}.${index_type}")
-  
+  tuple val(metadata), val(vcf), val(index)
+
+  exec:
+  def kind = local_index_type(vcf)
+  metadata = meta + [index_type: kind]
+  index = "${vcf}.${kind}"
+}
+
+process DOWNLOAD_VCF {
+  cache false
+
+  input:
+  tuple val(meta), val(url)
+
+  output:
+  tuple val(meta), path('input.vcf.gz'), path('input.vcf.gz.*')
+
   script:
-  def file_type = meta.file_type
-  output_vcf = file_type == "remote" ? meta.genome_temp_dir + "/" + meta.file_base_name + meta.file_extensions : vcf
-  if(file_type == "remote") {
-    index_type = remote_exists(vcf + ".tbi") ? "tbi" : "csi"
-  }
-  else {
-    index_type = file(vcf + ".tbi").exists() ? "tbi" : "csi"
-  }
-  meta.index_type = index_type
-  
+  def quoted = "'" + url.replace("'", "'\\''") + "'"
   """
-  if [[ ${file_type} == "remote" ]]; then
-    wget ${vcf} -O ${output_vcf}
-    wget ${vcf}.${index_type} -O ${output_vcf}.${index_type}
-  fi
+  download_vcf.sh ${quoted}
   """
+}
+
+workflow STAGE_INPUT {
+  take:
+  inputs
+
+  main:
+  sources = inputs.branch { meta, vcf ->
+    remote: meta.file_type == 'remote'
+    local: true
+  }
+  PROCESS_INPUT(sources.local)
+  DOWNLOAD_VCF(sources.remote)
+  downloaded = DOWNLOAD_VCF.out.map { meta, vcf, idx ->
+    tuple(meta + [index_type: idx.extension], vcf.toString(), idx.toString())
+  }
+
+  emit:
+  PROCESS_INPUT.out.mix(downloaded)
 }

@@ -25,7 +25,7 @@ include { PROCESS_CACHE } from "../../../modules/local/process_cache.nf"
 include { PROCESS_GFF } from "../../../modules/local/process_gff.nf"
 include { PROCESS_FASTA } from "../../../modules/local/process_fasta.nf"
 include { PROCESS_CONSERVATION_DATA } from "../../../modules/local/process_conservation_data.nf"
-include { PROCESS_INPUT } from "../../../modules/local/process_input.nf"
+include { STAGE_INPUT } from "../../../modules/local/process_input.nf"
 
 workflow PREPARE_GENOME {
   take:
@@ -215,8 +215,8 @@ workflow PREPARE_GENOME {
     }
     .set { ch_prepare_source }
     
-    PROCESS_INPUT( ch_prepare_source )
+    STAGE_INPUT( ch_prepare_source )
     
     emit:
-      PROCESS_INPUT.out
+      STAGE_INPUT.out
 }

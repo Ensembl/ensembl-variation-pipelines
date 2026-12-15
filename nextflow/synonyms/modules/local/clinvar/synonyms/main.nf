@@ -4,7 +4,7 @@ process EXTRACT_CLINVAR_SYNONYMS {
     cache false
 
     conda "${moduleDir}/environment.yml"
-    container 'ensembl-clinvar-synonyms:0.1.0'
+    container 'ensembl-synonyms:0.1.0'
 
     input:
     tuple val(meta), path(vcv_xml), val(genome_context)

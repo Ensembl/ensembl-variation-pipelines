@@ -1,14 +1,24 @@
-# ClinVar synonyms
+# Variant synonyms
 
-Extracts variant and allele synonyms from ClinVar VCV XML.
+Extracts variant and allele synonyms from ClinVar VCV XML and dbSNP chromosome
+RefSNP files.
 
-## Quickstart
+## Setup
 
 You need `uv`, Python 3.12 or later, and Nextflow 26.04.0. From the repository
-root, try the bundled VCV fixture.
+root, install the workflow dependencies.
 
 ```bash
 uv sync --locked --project nextflow/synonyms
+```
+
+## ClinVar
+
+### Quickstart
+
+From the repository root, try the bundled VCV fixture.
+
+```bash
 nextflow run nextflow/synonyms -profile standard \
     --source_config nextflow/synonyms/tests/data/source_config.json \
     --outdir results/synonyms-smoke
@@ -16,7 +26,7 @@ nextflow run nextflow/synonyms -profile standard \
 
 This writes results for GRCh37 and GRCh38 under `results/synonyms-smoke`.
 
-## Run a release
+### Run a release
 
 ```bash
 nextflow run nextflow/synonyms -profile standard
@@ -27,7 +37,11 @@ the latest VCV release. For a local XML or XML.GZ, copy the config, set
 `sources.ClinVar.inputs.vcv`, and pass it with `--source_config`. Relative paths
 resolve from the config file. Use `--outdir` to override `results/synonyms`.
 
-## Output
+- `-resume` can reuse downloads. Synonym extraction runs again.
+- For standalone ClinVar extraction, see
+  `uv run --project nextflow/synonyms python -m synonyms.clinvar.extract --help`.
+
+### Output
 
 Each genome context writes these files under
 `<outdir>/clinvar/<species>/<assembly>/synonyms/`.
@@ -47,7 +61,7 @@ archive's variant row. Both files can contain rows with empty synonym lists.
 Alias extraction is independent of assembly placement. Source, release version,
 and genome context are stored as JSON under `metadata` in the Parquet footer.
 
-## Inspect Parquet with DuckDB
+### Inspect Parquet with DuckDB
 
 On the cluster, run this from the assembly's `synonyms/` output directory.
 DuckDB queries the Parquet file directly.
@@ -71,17 +85,49 @@ LIMIT 5;
 "
 ```
 
-## Other run options
+## dbSNP
+
+### Configure and run
+
+Enable dbSNP by adding a `dbSNP` entry under `sources` in `--source_config`.
+Include `ClinVar` in the same configuration to run both sources. The dbSNP
+entry accepts a literal file path or a list of paths under `inputs.chromosome`,
+resolved relative to the configuration file. Supply files from the same release,
+use `release` to label the build, and specify the desired GRCh37 or GRCh38 contexts.
+
+```bash
+nextflow run nextflow/synonyms -profile standard \
+    --source_config nextflow/synonyms/assets/source_config.dbsnp.chr21.json \
+    --outdir results/dbsnp-synonyms
+```
+
+### Output
+
+Nextflow parses each chromosome file in its own task. A downstream task combines
+all the current rsIDs and history claims, resolves aliases once, and writes
+`dbsnp.variant_synonyms.parquet`, `dbsnp.variant_allele_synonyms.parquet`, `dbsnp.summary.json`,
+`history_diagnostics.jsonl`, and `rejections.jsonl` under
+`<outdir>/dbsnp/<species>/<assembly>/synonyms/`. 
+
+- Historical rsIDs are variant
+aliases. 
+- Each allele row contains the alternate SPDI and any genomic HGVS
+reported on the same allele in the selected chromosome placement. 
+- Allele rows link back through `variant_identifier`.
+- If a current rsID occurs more than once across the supplied records, every
+occurrence is excluded from both Parquet files and recorded in
+`rejections.jsonl` with its input file, line number, and reason
+`duplicate_current_rsid`.
+
+
+## Runtime options
 
 - Use `-profile slurm` with a virtual environment accessible to compute nodes,
   or `-profile conda` to provision the task environment.
-- For `-profile docker`, first run
-  `docker build -t ensembl-clinvar-synonyms:0.1.0 nextflow/synonyms/modules/local/clinvar/synonyms`.
-  For Singularity, override the `EXTRACT_CLINVAR_SYNONYMS` container with a SIF
-  or registry image built from that Dockerfile.
-- `-resume` can reuse downloads. Synonym extraction runs again.
-- For standalone extraction, see
-  `uv run --project nextflow/synonyms python -m synonyms.clinvar.extract --help`.
+- For `-profile docker`, build the shared image from the repository root with
+  `docker build -t ensembl-synonyms:0.1.0 nextflow/synonyms/containers`.
+  For Singularity, configure the synonym processes to use a SIF or a registry
+  image built from the same Dockerfile.
 
 ## Tests
 

@@ -11,7 +11,7 @@ def load(name):
     return json.loads((ROOT / name).read_text())
 
 
-@pytest.mark.parametrize("kind", ["input_config"])
+@pytest.mark.parametrize("kind", ["input_config", "vep_config"])
 def test_contract(kind):
     schema = load(f"assets/schema/{kind}.json")
     jsonschema.validate(load(f"assets/examples/example_{kind}.json"), schema)
@@ -48,3 +48,15 @@ def test_conflicting_inputs(tmp_path, monkeypatch, change, message):
     inputs.write_text(json.dumps({"test": [source, dict(source, **change)]}))
     with pytest.raises(ValueError, match=message):
         validate(inputs)
+
+
+@pytest.mark.parametrize("resource,options", [
+    ("cache", {"file": "ignored"}),
+    ("cache", {"factory": "current"}),
+    ("gff", {"factory": "old"}),
+    ("gff", {"dir": "folder", "file": "file"}),
+    ("fasta", {"dir": "folder", "file": "file"}),
+])
+def test_invalid_resources(resource, options):
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"annotation_source": {resource: options}}, load("assets/schema/vep_config.json"))

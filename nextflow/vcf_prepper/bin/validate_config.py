@@ -44,6 +44,9 @@ def validate_inputs(location):
 
 if __name__ == "__main__":
     try:
-        validate_inputs(sys.argv[1])
+        if sys.argv[1] == "--vep":
+            jsonschema.validate(json.loads(load(sys.argv[2])), json.loads(load(ROOT / "assets/schema/vep_config.json")))
+        else:
+            validate_inputs(sys.argv[1])
     except (OSError, ValueError, jsonschema.ValidationError) as exc:
         sys.exit(str(exc))

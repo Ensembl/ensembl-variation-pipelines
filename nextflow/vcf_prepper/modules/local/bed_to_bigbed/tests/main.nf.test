@@ -32,7 +32,7 @@ nextflow_process {
 				// use moduleDir for consistent snapshot
                 def tmp_dir = "${moduleDir}/tests/temp"
                 file(tmp_dir).mkdirs()
-                
+
 				def meta = [
 				    "chrom_sizes": "${projectDir}/tests/testdata/homo_sapiens_GRCh38.chrom.sizes",
 				    "genome_tracks_outdir": tmp_dir,
@@ -47,15 +47,18 @@ nextflow_process {
 
         then {
             assert process.success
-            
+
             // the output is generated at the genome tracks dir
 			// assert for single source we symlink the focus track
             def tmp_dir = "${moduleDir}/tests/temp"
 			assert file(tmp_dir + "/variant-test-details.bb").exists()
 			assert file(tmp_dir + "/variant-details.bb").exists()
-			assert file(tmp_dir + "/variant-details.bb").getCanonicalPath() == 
+			assert file(tmp_dir + "/variant-details.bb").getCanonicalPath() ==
 				(projectDir + "/modules/local/bed_to_bigbed/tests/temp/variant-test-details.bb")
-			assert path(process.out.get(0).get(0)).md5 == "f61c5487148da056b9b479edf64b161b"
+			def reader = ["bigBedToBed", process.out[0][0].toString(), "stdout"].execute()
+            def decoded = reader.text.readLines()
+            assert reader.waitFor() == 0
+            assert decoded == file("${moduleDir}/tests/testdata/short_variants.bed").readLines()
 		}
     }
 }

@@ -33,7 +33,6 @@ workflow {
         initialise(params)
         options = process_vep_config(params)
         inputs = new groovy.json.JsonSlurper().parse(file(params.input_config, checkIfExists: true))
-        if (!params.skip_tracks) error("Configured runs currently require --skip_tracks 1")
         genomes = genome_map_from_input_config(inputs)
         sources = get_vcf_channel_list(inputs, genomes)
         PREPARE_CONFIGURED_GENOME(channel.fromList(genomes.values().toList()), params.version, params.ini_file)

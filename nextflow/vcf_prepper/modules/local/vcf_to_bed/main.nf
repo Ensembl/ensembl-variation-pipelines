@@ -15,15 +15,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
+
 process VCF_TO_BED {
-  input: 
+  input:
   path rank_file
-  tuple val(meta), path(vcf) 
-  
+  tuple val(meta), path(vcf)
+
   output:
   tuple val(meta), path(output_file)
-  
+
   script:
   output_file = vcf.getName().replace(".vcf.gz", ".bed")
   def bed_fields = params.bed_fields
@@ -37,6 +37,5 @@ process VCF_TO_BED {
     --bed-fields ${bed_fields} \
     ${structural_variant}
 
-  rm ${vcf}
   """
 }

@@ -42,3 +42,7 @@ grep -q 'expected 40 tracked Nextflow files' "$scratch/log"
 echo 'COVERAGE: 100% [39 of 40 files]' > "$scratch/result"
 if bash "$report" "$scratch/result" > "$scratch/log" 2>&1; then exit 1; fi
 grep -q 'Inconsistent' "$scratch/log"
+
+echo 'COVERAGE: 89.99% [8999 of 10000 files]' > "$scratch/result"
+if EXPECTED_NF_FILES=10000 bash "$report" "$scratch/result" > "$scratch/log"; then exit 1; fi
+grep -q 'below threshold' "$scratch/log"

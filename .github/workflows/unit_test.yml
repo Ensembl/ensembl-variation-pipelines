@@ -222,7 +222,6 @@ jobs:
         run: bash ../../.github/scripts/test_nftest_coverage.sh
 
       - name: Add coverage reports
-        continue-on-error: true
         env:
           COMMENT_ENABLED: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

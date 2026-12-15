@@ -1,9 +1,16 @@
 # ensembl-variation-pipelines
 
-nextfow pipelines
+## Pipelines
+
+Browse [all Nextflow pipelines](nextflow/) or start with the
+[VCF prepper guide](docs/index.md). Shared [Python utilities](src/python/)
+and [Rust converters](src/rust/ensembl/) have their own build instructions.
+
+- [vep_prepper](nextflow/vep_prepper/README.md)
 - [vcf_prepper](nextflow/vcf_prepper/README.md)
 
-scripts
+## Scripts
+
 - [create_input_config.py](scripts/create_input_config.py)
 Create input config JSON file as required by vcf_prepper pipeline.
 - [create_metadata_payload.py](scripts/create_metadata_payload.py)

@@ -139,7 +139,7 @@ jobs:
 
       - name: Install UCSC tools
         run: |
-          for tool in bedToBigBed wigToBigWig bigBedToBed; do
+          for tool in bedToBigBed wigToBigWig bigBedToBed bigWigToBedGraph; do
             echo "Downloading $tool"
             curl --fail --silent --show-error --location --retry 3 \
               --connect-timeout 15 --max-time 90 --retry-max-time 180 \

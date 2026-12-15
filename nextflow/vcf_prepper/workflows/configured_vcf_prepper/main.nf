@@ -23,6 +23,9 @@ include { SPLIT_VCF } from '../../subworkflows/local/split_vcf'
 include { VCF_TO_BED } from '../../modules/local/vcf_to_bed'
 include { CONCAT_BEDS } from '../../modules/local/concat_beds'
 include { BED_TO_BIGBED } from '../../modules/local/bed_to_bigbed'
+include { BED_TO_WIG } from '../../modules/local/bed_to_wig'
+include { WIG_TO_BIGWIG } from '../../modules/local/wig_to_bigwig'
+
 include { SUMMARY_STATS } from '../../modules/local/summary_stats'
 include { PUBLISH_API } from '../../modules/local/publish_api'
 
@@ -81,6 +84,8 @@ workflow CONFIGURED_VCF_PREPPER {
         VCF_TO_BED(file(params.rank_file, checkIfExists: true), SPLIT_VCF.out.map { meta, vcf, index -> tuple(meta, vcf) })
         CONCAT_BEDS(VCF_TO_BED.out.groupTuple())
         BED_TO_BIGBED(CONCAT_BEDS.out)
+        BED_TO_WIG(CONCAT_BEDS.out)
+        WIG_TO_BIGWIG(BED_TO_WIG.out)
     }
     // Publishing copies leaves the work files available to track tasks and -resume.
     if (!params.skip_stats) {

@@ -1,6 +1,6 @@
 """Connection used by the genome preparation commands."""
+
 import configparser
-import re
 import subprocess
 import tempfile
 
@@ -40,9 +40,17 @@ class DBClient:
                 **kwargs,
             )
 
-
     def run_query(self, query, dbname=None):
-        command = ["mysql", "--host", self.host, "--port", self.port, "--user", self.user, "-N"]
+        command = [
+            "mysql",
+            "--host",
+            self.host,
+            "--port",
+            self.port,
+            "--user",
+            self.user,
+            "-N",
+        ]
         if dbname:
             command.append(dbname)
         result = self._run_mysql(command + ["-e", query], capture_output=True)
@@ -50,26 +58,37 @@ class DBClient:
             return None
         return result.stdout.decode().strip()
 
+    def load_sql(self, input_sql: str, dbname: str = None) -> str:
+        dbname_part = ""
+        if dbname is not None:
+            dbname_part = dbname
 
-class CoreDBClient(DBClient):
-    def __init__(self, ini_file, section="core", dbname=None, species=None, version=None):
-        super().__init__(ini_file, section)
-        self.dbname = dbname
-        if not dbname and species and version:
-            self.update_db(species, version)
+        with open(input_sql) as file:
+            process = self._run_mysql(
+                [
+                    "mysql",
+                    "--host",
+                    self.host,
+                    "--port",
+                    self.port,
+                    "--user",
+                    self.user,
+                    dbname_part,
+                    "-N",
+                ],
+                stdin=file,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            if process.returncode != 0:
+                print("[WARNING] SQL loading failed")
+                print(
+                    f"\tDatabase server - mysql://{self.user}:@{self.host}:{self.port}"
+                )
+                print(f"\tError - {process.stderr.decode().strip()}")
 
-    def update_db(self, species, version):
-        if not re.fullmatch(r"[a-zA-Z0-9_]+", species) or not str(version).isdigit():
-            raise ValueError("Expected a production name and numeric release")
-        names = super().run_query("SHOW DATABASES")
-        if names is None:
-            raise RuntimeError("Could not list core databases")
-        matches = [name for name in names.splitlines()
-                   if re.fullmatch(f"{species}_core(_[0-9]+)?_{version}_.+", name)]
-        if not matches:
-            raise ValueError(f"No core database for {species} release {version}")
-        self.species, self.version = species, str(version)
-        self.dbname = sorted(matches)[0]
+                return None
 
-    def run_query(self, query):
-        return super().run_query(query, self.dbname)
+            return process.stdout.decode().strip()
+
+        return None

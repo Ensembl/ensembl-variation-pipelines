@@ -179,4 +179,99 @@ nextflow_process {
             assert file_content.contains("fasta\t${moduleDir}/tests/testdata/Homo_sapiens.GRCh38.dna.toplevel.fa.gz")
         }
     }
+
+    test("factory - no ini file") {
+
+        when {
+            process {
+                """
+                input[0] = ['genome_uuid':'2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb']
+                input[1] = [:]
+                input[2] = 110
+                input[3] = 'NONE'
+                """
+            }
+        }
+
+        then {
+            assert process.failed
+            assert process.errorReport.contains("FileNotFoundError")
+        }
+    }
+
+    test("factory - new ftp") {
+
+        when {
+            process {
+                """
+                // use moduleDir for consistent snapshot
+                tmp_dir = "${moduleDir}/tests/temp"
+                file(tmp_dir).mkdirs()
+
+                input[0] = [
+                        'genome_uuid':'2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb',
+                        'genome_temp_dir':tmp_dir
+                    ]
+                input[1] = [:]
+                input[2] = 110
+                input[3] = "${projectDir}/tests/testdata/test_db.ini"
+                """
+            }
+        }
+
+        then {
+            assert process.success
+
+            // genome_meta does not change
+            def tmp_dir = "${moduleDir}/tests/temp"
+            assert process.out.get(0).get(0).get(0) == [
+                        'genome_uuid':'2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb',
+                        'genome_temp_dir':tmp_dir
+                    ]
+
+            // cannot do snapshot match as cache dir path may vary
+            def file_content = path(process.out.get(0).get(0).get(1)).text
+            assert file_content.contains("fasta\t${tmp_dir}/unmasked.fa.gz")
+        }
+    }
+
+    test("factory - old ftp") {
+
+        when {
+            process {
+                """
+                // use moduleDir for consistent snapshot
+                tmp_dir = "${moduleDir}/tests/temp"
+                file(tmp_dir).mkdirs()
+
+                input[0] = [
+                        'genome_uuid':'2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb',
+                        'species':'homo_sapiens',
+                        'assembly':'GRCh38',
+                        'genome_temp_dir':tmp_dir
+                    ]
+                input[1] = ['factory':'old']
+                input[2] = 110
+                input[3] = "${projectDir}/tests/testdata/test_db.ini"
+                """
+            }
+        }
+
+        then {
+            assert process.success
+
+            // genome_meta does not change
+            def tmp_dir = "${moduleDir}/tests/temp"
+            assert process.out.get(0).get(0).get(0) == [
+                        'genome_uuid':'2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb',
+                        'species':'homo_sapiens',
+                        'assembly':'GRCh38',
+                        'genome_temp_dir':tmp_dir
+                    ]
+
+            // cannot do snapshot match as cache dir path may vary
+            def file_content = path(process.out.get(0).get(0).get(1)).text
+            assert file_content.contains("fasta\t${tmp_dir}/Homo_sapiens.GRCh38.dna.toplevel.fa.gz")
+        }
+    }
 }

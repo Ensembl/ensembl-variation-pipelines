@@ -19,7 +19,9 @@ import os
 import subprocess
 import sys
 
-from ensembl.variation_utils.file_utils import is_bgzip
+from ensembl.variation_utils.clients import core, metadata
+from ensembl.variation_utils.file_locator import fasta, ftp
+from ensembl.variation_utils.file_utils import bgzip_file, is_bgzip, ungzip_file
 
 FASTA_FILE_NAME = "unmasked.fa.gz"
 
@@ -107,8 +109,37 @@ def main(args=None):
             exit(1)
 
     else:
-        raise ValueError("Provide an explicit file or resource directory")
+        if not os.path.isfile(ini_file):
+            raise FileNotFoundError(f"[ERROR] INI file not found - {ini_file}")
 
+        fasta_locator_factory = fasta.FASTALocatorFactory()
+        locator = fasta_locator_factory.set_locator(factory)
+
+        source_fasta_file = None
+        if isinstance(locator, ftp.OldFTPFileLocator):
+            core_db_client = core.CoreDBClient(ini_file=ini_file, species=species, version=version)
+            locator.core_db_client = core_db_client
+            source_fasta_file = locator.locate_file()
+        else:
+            metadata_client = metadata.MetadataDBClient(ini_file=ini_file)
+            locator.metadata_client = metadata_client
+            source_fasta_file = locator.locate_file(genome_uuid)
+
+        if locator.storage_media == ftp.StorageMediaType.DISK and not os.path.isfile(source_fasta_file):
+            raise FileNotFoundError(f"Could not find - {source_fasta_file}")
+        else:
+            filename = os.path.basename(source_fasta_file)
+            compressed_fasta = os.path.join(out_dir, filename)
+            copied = locator.copy_file(compressed_fasta)
+            if not copied:
+                raise Exception("[ERROR] Copy failed.")
+
+            unzipped_fasta = ungzip_file(compressed_fasta)
+            bgzipped_fasta = bgzip_file(unzipped_fasta)
+            index_fasta(bgzipped_fasta)
+
+            with open(fasta_vep_config_file, "w") as f:
+                f.write(f"fasta\t{bgzipped_fasta}\n")
 
 if __name__ == "__main__":
     sys.exit(main())

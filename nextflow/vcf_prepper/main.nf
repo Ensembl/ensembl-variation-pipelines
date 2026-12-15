@@ -36,7 +36,6 @@ workflow {
         if (params.skip_vep || !params.skip_tracks || !params.skip_stats) {
             error("Configured annotation currently requires --skip_tracks 1 --skip_stats 1")
         }
-        if (inputs.values().any { it.size() > 1 }) error("Only one source per genome is supported")
         genomes = genome_map_from_input_config(inputs)
         sources = get_vcf_channel_list(inputs, genomes)
         PREPARE_CONFIGURED_GENOME(channel.fromList(genomes.values().toList()), params.version, params.ini_file)

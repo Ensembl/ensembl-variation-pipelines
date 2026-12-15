@@ -15,24 +15,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
+
 process SPLIT_VCF_CHR {
   label 'bcftools'
   memory { 32.GB * task.attempt }
-  
+
   input:
   tuple val(meta), path(vcf), path(index_file), path(chr_file)
 
   output:
-  tuple val(meta), path("split.*.vcf.gz")
+  tuple val(meta), path("split.*.vcf.gz"), path("split.*.vcf.gz.csi")
 
   script:
   """
   chr_file=${chr_file}
   chr=\$(basename \${chr_file/.chrom/})
-  
+
   bcftools view -Oz -o split.\${chr}.vcf.gz ${vcf} "\${chr}"
-  
-  rm ${chr_file}
+
+  bcftools index -c "split.\${chr}.vcf.gz"
   """
 }

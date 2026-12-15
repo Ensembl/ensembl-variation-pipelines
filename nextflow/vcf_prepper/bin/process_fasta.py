@@ -124,11 +124,8 @@ def index_fasta(bgzipped_fasta: str, force: str = False) -> None:
         print(f"[INFO] {gzi} exist. Deleting ...")
         os.remove(gzi)
 
-    cmd_index_fasta = "use Bio::DB::HTS::Faidx;"
-    cmd_index_fasta += f"Bio::DB::HTS::Faidx->new('{bgzipped_fasta}');"
-
     process = subprocess.run(
-        ["perl", "-e", cmd_index_fasta], stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ["samtools", "faidx", bgzipped_fasta], stdout=subprocess.PIPE, stderr=subprocess.PIPE
     )
     if process.returncode != 0:
         print(

@@ -41,6 +41,13 @@ nextflow_workflow {
                 ini_file = "${projectDir}/tests/testdata/test_db.ini"
                 output_dir = "${workDir}/path/to/output"
                 use_vep_cache = 1
+                // Rebuild both indexes from a small BGZF instead of fetching a whole reference.
+                fasta_dir = "${workDir}/fasta"
+                file(fasta_dir).mkdirs()
+                java.nio.file.Files.copy(
+                    file("${projectDir}/subworkflows/local/run_vep/tests/testdata/unmasked.fa.gz").toPath(),
+                    file("${fasta_dir}/Oryzias_latipes.ASM223467v1.dna.toplevel.fa.gz").toPath()
+                )
                 use_old_infra = 1
             }
             workflow {

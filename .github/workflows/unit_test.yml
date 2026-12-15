@@ -115,6 +115,8 @@ jobs:
       - uses: nf-core/setup-nextflow@v3
         with:
           version: '24.04.3'
+          # Bundle the runtime so startup does not need a second download.
+          all: true
 
       - name: wait for MySQL
         run: |
@@ -248,6 +250,10 @@ jobs:
           --health-retries=3
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install HTSlib for bgzip
+        working-directory: ${{ runner.temp }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/install_hts.sh"
 
       - name: setup Python
         uses: actions/setup-python@v6

@@ -18,9 +18,7 @@ on: [pull_request]
 
 permissions:
   contents: read
-
-env:
-  ENSEMBL_ROOT_DIR: repos
+  pull-requests: read
 
 jobs:
   check-changes:
@@ -42,6 +40,8 @@ jobs:
               - '.github/**'
 
   vcf_prepper:
+    env:
+      ENSEMBL_ROOT_DIR: ${{ github.workspace }}/.ci/vcf_prepper/repos
     runs-on: ubuntu-latest
     needs: check-changes
     if: needs.check-changes.outputs.vcf_prepper == 'true'
@@ -73,22 +73,22 @@ jobs:
         with:
           repository: Ensembl/ensembl-vep
           ref: main
-          path: 'nextflow/vcf_prepper/repos/ensembl-vep'
+          path: '.ci/vcf_prepper/repos/ensembl-vep'
       - uses: actions/checkout@v7
         with:
           repository: Ensembl/ensembl
           ref: main
-          path: 'nextflow/vcf_prepper/repos/ensembl'
+          path: '.ci/vcf_prepper/repos/ensembl'
       - uses: actions/checkout@v7
         with:
           repository: Ensembl/ensembl-variation
           ref: main
-          path: 'nextflow/vcf_prepper/repos/ensembl-variation'
+          path: '.ci/vcf_prepper/repos/ensembl-variation'
       - uses: actions/checkout@v7
         with:
           repository: Ensembl/VEP_plugins
           ref: main
-          path: 'nextflow/vcf_prepper/repos/VEP_plugins'
+          path: '.ci/vcf_prepper/repos/VEP_plugins'
       - uses: nf-core/setup-nextflow@v3
         with:
           version: '24.04.3'
@@ -165,10 +165,10 @@ jobs:
           BIOPERL_VERSION=release-1-6-924
           HTSLIB_VERSION=1.19
           BIOHTS_VERSION=2.11
-          LIB_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/repos/ensembl-vep/modules/
+          LIB_DIR=${ENSEMBL_ROOT_DIR}/ensembl-vep/modules/
 
           # add module path to PERL5LIB
-          for lib_path in ${GITHUB_WORKSPACE}/nextflow/vcf_prepper/repos/ensembl*/modules 
+          for lib_path in ${ENSEMBL_ROOT_DIR}/ensembl*/modules
           do
             PERL5LIB=${lib_path}:$PERL5LIB
           done
@@ -198,7 +198,6 @@ jobs:
 
       - name: test
         run: |
-          export ENSEMBL_ROOT_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/repos
           export FTP_NFS_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/tests/testdata
           export OLD_FTP_NFS_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/tests/testdata
           export PLUGIN_DATA_DIR=${GITHUB_WORKSPACE}/nextflow/vcf_prepper/modules/local/vep_config/plugins/tests/testdata
@@ -211,10 +210,15 @@ jobs:
             --ci \
             --profile github | tee nf-test.txt
 
+      - name: Check coverage reporting offline
+        run: bash ../../.github/scripts/test_nftest_coverage.sh
+
       - name: Add coverage reports
-        if: ${{ github.event_name == 'pull_request' }}
         continue-on-error: true
         env:
+          COMMENT_ENABLED: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          export EXPECTED_NF_FILES
+          EXPECTED_NF_FILES=$(git ls-files -- '*.nf' | awk 'END {print NR}')
           bash ${GITHUB_WORKSPACE}/.github/scripts/nftest_coverage_comment.sh nf-test.txt

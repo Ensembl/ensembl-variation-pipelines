@@ -41,12 +41,39 @@ def validate_inputs(location):
                 raise ValueError(f"Missing local VCF or index for {location}")
 
 
+def validate(params):
+    schema = json.loads(load(ROOT / "nextflow_schema.json"))
+    jsonschema.validate(params, schema)
+    validate_inputs(params["input_config"])
+    jsonschema.validate(json.loads(load(params["vep_config"])), json.loads(load(ROOT / "assets/schema/vep_config.json")))
+    for key in ("ini_file", "population_data_file", "rank_file", "bed_fields", "sources_meta_file"):
+        if key in ("bed_fields", "rank_file") and params.get("skip_tracks"):
+            continue
+        if key == "sources_meta_file" and params.get("skip_vep"):
+            continue
+        if params.get(key) and not Path(params[key]).is_file():
+            raise ValueError(f"Missing --{key} file {params[key]}")
 
-if __name__ == "__main__":
+
+def main():
+    if "--help" in sys.argv:
+        print("nextflow run main.nf --vep_config VEP.json --input_config INPUT.json [options]")
+        schema = json.loads(load(ROOT / "nextflow_schema.json"))
+        for name, spec in schema["properties"].items():
+            print(f"  --{name:<24} {spec['type']:<8} {spec.get('default', '')}")
+        return
     try:
-        if sys.argv[1] == "--vep":
+        if len(sys.argv) == 1:
+            validate(json.load(sys.stdin))
+        elif sys.argv[1] == "--vep":
             jsonschema.validate(json.loads(load(sys.argv[2])), json.loads(load(ROOT / "assets/schema/vep_config.json")))
         else:
             validate_inputs(sys.argv[1])
-    except (OSError, ValueError, jsonschema.ValidationError) as exc:
-        sys.exit(str(exc))
+    except jsonschema.ValidationError as error:
+        sys.exit(f"{error.json_path} {error.message}")
+    except (OSError, ValueError, KeyError) as error:
+        sys.exit(str(error))
+
+
+if __name__ == "__main__":
+    main()

@@ -18,9 +18,12 @@ include { VCF_PREPPER } from "./workflows/vcf_prepper.nf"
 
 workflow {
   main:
-    WorkflowMain.initialise(workflow, params, log)
-
-    VCF_PREPPER()
+    if (params.help) {
+        check_config(params, true)
+    } else {
+        WorkflowMain.initialise(workflow, params, log)
+        VCF_PREPPER()
+    }
 }
 
 workflow.onComplete {
@@ -38,4 +41,20 @@ workflow.onComplete {
         exit status : ${workflow.exitStatus}
         """
   )
+}
+
+def check_config(params, help) {
+    def command = ['python3', "${projectDir}/bin/validate_config.py".toString()]
+    if (help) command.add('--help')
+    def validator = new ProcessBuilder(command).redirectErrorStream(true).start()
+    validator.outputStream.withWriter('UTF-8') { writer ->
+        if (!help) {
+            def schema = new groovy.json.JsonSlurper().parse(file("${projectDir}/nextflow_schema.json"))
+            def values = params.findAll { k, v -> v != null && schema.properties.containsKey(k) }
+            writer.write(groovy.json.JsonOutput.toJson(values))
+        }
+    }
+    def message = validator.inputStream.getText('UTF-8')
+    if (validator.waitFor() != 0) error("Invalid configured launch - ${message}")
+    if (help) println message
 }

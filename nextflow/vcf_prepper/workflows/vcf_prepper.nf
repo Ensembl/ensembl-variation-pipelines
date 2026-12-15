@@ -30,6 +30,7 @@ include { CONCAT_BEDS } from "../modules/local/concat_beds/main.nf"
 include { BED_TO_BIGBED } from "../modules/local/bed_to_bigbed/main.nf"
 include { BED_TO_WIG } from "../modules/local/bed_to_wig/main.nf"
 include { WIG_TO_BIGWIG } from "../modules/local/wig_to_bigwig/main.nf"
+include { PUBLISH_API } from "../modules/local/publish_api"
 include { SUMMARY_STATS } from "../modules/local/summary_stats/main.nf"
 
 def parse_config (config) {
@@ -135,28 +136,14 @@ workflow VCF_PREPPER {
     RUN_VEP(FORMAT_VCF.out.map { genome, meta, vcf, idx -> tuple(meta, vcf) })
 
     // post-process
-    COUNT_VCF_VARIANT( RUN_VEP.out )
-
-    COUNT_VCF_VARIANT.out
-    .map {
-      meta, vcf, vcf_index, variant_count ->
-        // if vcf has no variant - remove output directories and filter channel 
-        if ( variant_count.equals("0") ) {
-          file(meta.genome_api_outdir).delete()
-          file(meta.genome_tracks_outdir).delete()
-
-          "NO_VARIANT"
-        }
-        else {
-          [meta, vcf, vcf_index]
-        }
-    }
-    .filter { val -> ! val.equals("NO_VARIANT") }
-    .set { ch_post_api }
+    api_inputs = RUN_VEP.out
+  } else {
+    api_inputs = PREPARE_GENOME.out
   }
-  else {
-    ch_post_api = PREPARE_GENOME.out
-  }
+  COUNT_VCF_VARIANT(api_inputs)
+  ch_post_api = COUNT_VCF_VARIANT.out
+    .filter { meta, vcf, idx, count -> count.toLong() > 0 }
+    .map { meta, vcf, idx, count -> tuple(meta, vcf, idx) }
 
   // track files
   if (!params.skip_tracks) {
@@ -171,66 +158,12 @@ workflow VCF_PREPPER {
     BED_TO_BIGBED( CONCAT_BEDS.out )
     BED_TO_WIG( CONCAT_BEDS.out )
     WIG_TO_BIGWIG( BED_TO_WIG.out )
-
-    // if track generation is run vep-ed VCF file move needs to wait for this step to finish
-    SPLIT_VCF.out
-    .map {
-      meta, _splits ->
-        [meta]
-    }
-    .set { ch_split_finish }
   }
 
-  // summary stats
   if (!params.skip_stats) {
-    // it can run in parallel to track generation
-    SUMMARY_STATS( ch_post_api )
-
-    SUMMARY_STATS.out
-    .set { ch_stats_finish }
-  }
-
-  // post process
-  if (!params.skip_vep || !params.skip_stats){
-    if(!params.skip_stats && !params.skip_tracks) {
-      ch_split_finish
-      .join ( ch_stats_finish )
-      .map {
-        meta, vcf, vcf_index ->
-          [meta, vcf, vcf_index]
-      }
-      .set { ch_post_process }
-    }
-    else if (params.skip_stats && !params.skip_tracks) {
-      ch_split_finish
-      .set { ch_post_process }
-    }
-    else if (!params.skip_stats && params.skip_tracks) {
-      ch_stats_finish
-      .set { ch_post_process }
-    }
-    else {
-      ch_post_api
-      .set { ch_post_process }
-    }
-
-    ch_post_process
-    .map {
-      meta, vcf, vcf_index ->
-        // TODO: when we have multiple source per genome we need to delete source specific files
-        def new_vcf = meta.multiple_source ?
-          "${meta.genome_api_outdir}/variation_${meta.source}.vcf.gz"
-          : "${meta.genome_api_outdir}/variation.vcf.gz"
-        def new_vcf_index = "${new_vcf}.${meta.index_type}"
-        
-        // in -resume vcf and vcf_index may not exists as already renamed
-        // moveTo instead of renameTo - in -resume dest file may exists from previous run
-        if ( file(vcf).exists() && file(vcf_index).exists() ) {
-          file(vcf).moveTo(new_vcf)
-          file(vcf_index).moveTo(new_vcf_index)
-        }
-
-        [meta, new_vcf, new_vcf_index]
-    }
+    SUMMARY_STATS(ch_post_api)
+    PUBLISH_API(SUMMARY_STATS.out)
+  } else if (!params.skip_vep) {
+    PUBLISH_API(ch_post_api)
   }
 }

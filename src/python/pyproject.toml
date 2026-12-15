@@ -73,3 +73,6 @@ ignore = []
 [tool.ruff.format]
 quote-style = "double"
 docstring-code-format = true
+
+[tool.coverage.report]
+fail_under = 80

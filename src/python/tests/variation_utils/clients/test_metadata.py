@@ -36,6 +36,36 @@ class TestMetadataDBClient:
             metadata_db_client.get_assembly_accession("non_existing_genome_uuid") == ""
         )
 
+    def test_dataset_uuid(self, metadata_db_client, setup_metadata_db):
+        assert (
+            metadata_db_client.get_dataset_uuid(
+                "2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb", "genebuild"
+            )
+            == "361aff67-f177-4bce-aaf4-be5ba3c0beef"
+        )
+        assert (
+            metadata_db_client.get_dataset_uuid(
+                "2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb", "genebuild", 6
+            )
+            == "361aff67-f177-4bce-aaf4-be5ba3c0beef"
+        )
+        assert metadata_db_client.get_dataset_uuid("non_existing", "non_existing") == ""
+
+    def test_dataset_attribute_value(self, metadata_db_client, setup_metadata_db):
+        assert (
+            metadata_db_client.get_dataset_attribute_value(
+                "361aff67-f177-4bce-aaf4-be5ba3c0beef", "genebuild.annotation_source"
+            )
+            == "ensembl"
+        )
+
+        assert (
+            metadata_db_client.get_dataset_attribute_value(
+                "361aff67-f177-4bce-aaf4-be5ba3c0beef", "genebuild.last_geneset_update"
+            )
+            == "2024-11"
+        )
+
     def test_invalid_identifier(self, metadata_db_client):
         with pytest.raises(ValueError):
             metadata_db_client.get_scientific_name("bad'identifier")

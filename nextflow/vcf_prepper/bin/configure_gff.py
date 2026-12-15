@@ -19,7 +19,9 @@ import os
 import subprocess
 import sys
 
-from ensembl.variation_utils.file_utils import is_bgzip
+from ensembl.variation_utils.clients import metadata
+from ensembl.variation_utils.file_locator import ftp, gff
+from ensembl.variation_utils.file_utils import bgzip_file, is_bgzip, ungzip_file
 
 GFF_FILE_NAME = "genes.gff3.gz"
 
@@ -119,7 +121,33 @@ def main(args=None):
             exit(1)
 
     else:
-        raise ValueError("Provide an explicit file or resource directory")
+        if not os.path.isfile(ini_file):
+            raise FileNotFoundError(f"[ERROR] INI file not found - {ini_file}")
+
+        gff_locator_factory = gff.GFFLocatorFactory()
+        locator = gff_locator_factory.set_locator(factory)
+
+        metadata_client = metadata.MetadataDBClient(ini_file=ini_file)
+        locator.metadata_client = metadata_client
+
+        source_gff_file = locator.locate_file(genome_uuid, release_id=args.release_id)
+
+        if locator.storage_media == ftp.StorageMediaType.DISK and not os.path.isfile(source_gff_file):
+            raise FileNotFoundError(f"Could not find - {source_gff_file}")
+        else:
+            filename = os.path.basename(source_gff_file)
+            compressed_gff = os.path.join(out_dir, filename)
+            copied = locator.copy_file(compressed_gff)
+            if not copied:
+                raise Exception("[ERROR] Copy failed.")
+
+            unzipped_gff = ungzip_file(compressed_gff)
+            sorted_gff = sort_gff(unzipped_gff)
+            bgzipped_gff = bgzip_file(sorted_gff)
+            index_gff(bgzipped_gff)
+
+            with open(gff_vep_config_file, "w") as f:
+                f.write(f"gff\t{bgzipped_gff}")
 
 
 if __name__ == "__main__":

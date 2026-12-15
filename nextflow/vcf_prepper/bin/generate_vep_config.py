@@ -22,6 +22,8 @@ import json
 import re
 import glob
 
+from ensembl.variation_utils.vep_config.custom_annotation import population_path
+
 from helper import (
     parse_ini,
     get_db_name,
@@ -236,7 +238,7 @@ def get_frequency_args(
             for population in population_data[species_patt]:
                 for file in population["files"]:
                     short_name = file["short_name"]
-                    file_location = file["file_location"]
+                    file_location = population_path(file["file_location"])
                     fields = [
                         field
                         for pop in file["include_fields"]

@@ -16,7 +16,7 @@ nextflow -C "$root/nextflow.config" run check.nf --output_dir "$PWD/out" --temp_
 
 export PLUGIN_DATA_DIR="$PWD/plugins" ENSEMBL_ROOT_DIR="$PWD/repos"
 export FASTA_DIR="$PWD/fasta" CONSERVATION_DATA_DIR="$PWD/conservation"
-PYTHONPATH="$root/bin" python3 - <<'CHECK'
+PYTHONPATH="$root/bin:$root/../../src/python" python3 - <<'CHECK'
 import os
 import generate_vep_config as config
 assert config.DEFAULT_REPO_DIR == os.environ["ENSEMBL_ROOT_DIR"]

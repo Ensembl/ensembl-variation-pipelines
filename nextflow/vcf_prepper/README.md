@@ -182,6 +182,12 @@ For human GRCh38 and GRCh37 the default value cannot be overriden using this par
 
 For human GRCh38 and GRCh37 the default value cannot be overriden using this parameter.
 
+- `regulatory_gff_dir` : (optional) Give the full path of a directory of Ensembl regulation GFF3 files. VEP then takes regulatory annotation from these files instead of the cache, using `--regulatory_gff` (VEP 116.2 or later). Files must be bgzipped, tabix-indexed and named as on the Ensembl FTP site:
+  - `<Species>.<assembly>.regulatory_features.v<version>.gff3.gz` (required)
+  - `<Species>.<assembly>.motif_features.v<version>.gff3.gz` (optional)
+
+  Genomes without a regulatory features file keep their existing regulatory source. Existing VEP config files are only regenerated with `force_create_config 1`. Default: not used.
+
 - `rank_file` : (optional) Give the full path of the rank file to be generated and used, default: `ensembl-variation-pipelines/nextflow/vcf_prepper/assets/variation_consequnce_rank.json`
 
 This rank file contains the rank of variant consequence and used to determine the most severe consequence of a variant. The pipeline generate this file automatically using Ensembl Variation api and later use it in the `vcfToBed` step.

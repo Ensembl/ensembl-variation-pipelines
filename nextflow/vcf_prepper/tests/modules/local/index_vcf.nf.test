@@ -1,0 +1,30 @@
+nextflow_process {
+    name "Legacy VCF indexing"
+    script "modules/local/index_vcf.nf"
+    process "INDEX_VCF"
+
+    for (item in ['tbi', 'csi']) {
+        def kind = item
+        test("create a queryable ${kind} index with the genome and source basename") {
+            when {
+                process {
+                    """
+                    input[0] = tuple([genome:'human', source:'EVA', index_type:'${kind}'],
+                                     file("${projectDir}/tests/testdata/test.vcf.gz"))
+                    """
+                }
+            }
+            then {
+                assert process.success
+                def row = process.out[0][0]
+                assert row[0].index_type == kind
+                assert file(row[1]).name == 'human-EVA.vcf.gz'
+                assert file(row[2]).name == "human-EVA.vcf.gz.${kind}"
+                assert file(row[2]).length() > 0
+                def query = ['bcftools','query','-r','1:230710048','-f','%ID',row[1].toString()].execute()
+                assert query.text.trim() == 'rs699'
+                assert query.waitFor() == 0
+            }
+        }
+    }
+}

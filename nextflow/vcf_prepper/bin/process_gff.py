@@ -22,9 +22,6 @@ import re
 
 from helper import *
 
-GFF_FASTA_BASE_DIR = (
-    "/hps/nobackup/flicek/ensembl/production/ensembl_dumps/ftp_mvp/organisms"
-)
 GFF_FILE_NAME = "sorted_genes.gff3.gz"
 
 
@@ -199,7 +196,7 @@ def main(args=None):
         last_geneset_update = re.sub("[\-\s]", "_", last_geneset_update)
 
         source_gff = os.path.join(
-            GFF_FASTA_BASE_DIR,
+            os.environ["FTP_NFS_DIR"],
             scientific_name,
             assembly_accession,
             annotation_source,

@@ -31,11 +31,11 @@ from helper import (
     Placeholders,
 )
 
-CACHE_DIR = "/nfs/production/flicek/ensembl/variation/data/VEP/tabixconverted"
-FASTA_DIR = "/nfs/production/flicek/ensembl/variation/data/VEP/fasta"
-DEFAULT_REPO_DIR = os.path.join("/hps/software/users/ensembl/variation", os.environ.get("USER"))
-PLUGIN_DATA_DIR = "/nfs/production/flicek/ensembl/variation/enseweb-data_tools/grch38/VERSION/vep/plugin_data"
-CONSERVATION_DATA_DIR = "/nfs/production/flicek/ensembl/variation/data/Conservation"
+CACHE_DIR = os.getenv("CACHE_DIR", os.getcwd())
+FASTA_DIR = os.getenv("FASTA_DIR", os.getcwd())
+DEFAULT_REPO_DIR = os.getenv("ENSEMBL_ROOT_DIR", os.getcwd())
+PLUGIN_DATA_DIR = os.path.join(os.getenv("PLUGIN_DATA_DIR", os.getcwd()), "grch38", "VERSION", "vep", "plugin_data")
+CONSERVATION_DATA_DIR = os.getenv("CONSERVATION_DATA_DIR", os.getcwd())
 SIFT_SPECIES = [
     "homo_sapiens",
     "homo_sapiens_37",
@@ -343,7 +343,7 @@ def get_plugin_args(
         return f"CADD,{snv},{indels}"
 
     if plugin == "REVEL":
-        data_file = f"/nfs/production/flicek/ensembl/variation/data/REVEL/2021-may/new_tabbed_revel_{assembly.lower()}.tsv.gz"
+        data_file = os.path.join(os.environ["PLUGIN_DATA_DIR"], "REVEL", f"new_tabbed_revel_{assembly.lower()}.tsv.gz")
 
         check_plugin_files(plugin, [data_file])
 

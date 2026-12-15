@@ -20,7 +20,7 @@ import os
 
 from helper import *
 
-CONSERVATION_DATA_DIR = "/nfs/production/flicek/ensembl/variation/data/Conservation"
+CONSERVATION_DATA_DIR = os.getenv("CONSERVATION_DATA_DIR", os.getcwd())
 
 
 def parse_args(args=None):

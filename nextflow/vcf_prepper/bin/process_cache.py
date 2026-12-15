@@ -22,7 +22,7 @@ import shutil
 
 from helper import *
 
-CACHE_DIR = "/nfs/production/flicek/ensembl/variation/data/VEP/tabixconverted"
+CACHE_DIR = os.getenv("CACHE_DIR", os.getcwd())
 
 
 def parse_args(args=None):

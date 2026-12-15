@@ -20,10 +20,14 @@ permissions:
   contents: read
   pull-requests: read
 
+env:
+  HTSLIB_VERSION: '1.19'
+
 jobs:
   check-changes:
     runs-on: ubuntu-latest
     outputs:
+      vep_prepper: ${{ steps.filter.outputs.vep_prepper }}
       python: ${{ steps.filter.outputs.python }}
       vcf_prepper: ${{ steps.filter.outputs.vcf_prepper }}
     steps:
@@ -38,6 +42,24 @@ jobs:
             vcf_prepper:
               - 'nextflow/vcf_prepper/**'
               - '.github/**'
+            vep_prepper:
+              - 'nextflow/vep_prepper/**'
+              - '.github/workflows/unit_test.yml'
+              - '.github/scripts/install_hts.sh'
+
+  vep_prepper:
+    env:
+      NXF_SYNTAX_PARSER: v1
+    runs-on: ubuntu-latest
+    needs: check-changes
+    if: needs.check-changes.outputs.vep_prepper == 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nf-core/setup-nextflow@v3
+      - name: Install HTSlib and samtools
+        run: bash .github/scripts/install_hts.sh samtools
+      - name: Test VEP prepper input and output paths
+        run: bash nextflow/vep_prepper/tests/paths.sh
 
   vcf_prepper:
     env:
@@ -108,39 +130,11 @@ jobs:
           mysql -h 127.0.0.1 -u root -e 'CREATE DATABASE oryzias_latipes_core_110_1;'
           mysql -h 127.0.0.1 -u root oryzias_latipes_core_110_1 < tests/testdata/oryzias_latipes_core_110_1.dump
 
-      - name: setup tools
+      - name: Install HTS tools
+        run: bash ../../.github/scripts/install_hts.sh bcftools samtools
+
+      - name: Install UCSC tools
         run: |
-          # install pre-requisites
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential \
-            zlib1g-dev \
-            libbz2-dev \
-            liblzma-dev \
-            libcurl4-openssl-dev \
-            libssl-dev
-
-          # install htslib
-          HTSLIB_VERSION=1.19
-          wget -q https://github.com/samtools/htslib/releases/download/${HTSLIB_VERSION}/htslib-${HTSLIB_VERSION}.tar.bz2
-          tar -xjf htslib-${HTSLIB_VERSION}.tar.bz2
-          cd htslib-${HTSLIB_VERSION}
-          
-          ./configure --prefix=/usr/local
-          make -j$(nproc)
-          sudo make install
-
-          # install bcftools
-          BCFTOOLS_VERSION=1.19
-          wget https://github.com/samtools/bcftools/releases/download/${BCFTOOLS_VERSION}/bcftools-${BCFTOOLS_VERSION}.tar.bz2
-          tar -xjf bcftools-${BCFTOOLS_VERSION}.tar.bz2
-          cd bcftools-${BCFTOOLS_VERSION}
-
-          ./configure --prefix=/usr/local
-          make -j$(nproc)
-          sudo make install
-
-          # install ucsc tools
           wget https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/bedToBigBed
           chmod +x bedToBigBed
           mv bedToBigBed /usr/local/bin
@@ -163,7 +157,6 @@ jobs:
       - name: setup Perl dependencies
         run: |
           BIOPERL_VERSION=release-1-6-924
-          HTSLIB_VERSION=1.19
           BIOHTS_VERSION=2.11
           LIB_DIR=${ENSEMBL_ROOT_DIR}/ensembl-vep/modules/
 

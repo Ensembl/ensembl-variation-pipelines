@@ -67,6 +67,36 @@ nextflow_pipeline {
         }
     }
 
+    test("annotate two sources sharing the same input without crossing their outputs") {
+        when {
+            params {
+                output_dir = "${workDir}/annotated"
+                temp_dir = "${workDir}/resources"
+                def manifest = new groovy.json.JsonSlurper().parse(file("${projectDir}/tests/testdata/input_config.json"))
+                def entry = manifest.homo_sapiens_grch38.first()
+                input_config = "${workDir}/sources.json"
+                file(input_config).text = groovy.json.JsonOutput.toJson(
+                    [homo_sapiens_grch38: [entry, entry + [source_name: 'EVA']]])
+                vep_config = "${projectDir}/tests/testdata/vep_config_missing_confs.json"
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                version = 110
+                bin_size = 10
+                skip_tracks = 1
+                skip_stats = 1
+            }
+        }
+        then {
+            assert workflow.success
+            for (source in ['EVA', 'dbSNP']) {
+                def output = "${workDir}/annotated/api/2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb/variation_${source}.vcf.gz"
+                assert file(output + '.csi').length() > 0
+                def variants = path(output).linesGzip.findAll { !it.startsWith('#') }
+                assert variants.size() == 1
+                assert variants.first().contains('CSQ=')
+            }
+        }
+    }
+
     test("reject unsupported factory before scheduling") {
         when {
             params {

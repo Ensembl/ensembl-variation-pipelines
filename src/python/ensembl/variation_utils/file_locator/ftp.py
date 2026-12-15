@@ -58,7 +58,7 @@ class FTPFileLocator(file_locator.FileLocator):
         if self.storage_media == StorageMediaType.DISK:
             return utils.copy_file(self.file, target_file)
         elif self.storage_media == StorageMediaType.SERVER:
-            raise ValueError("Provide a mounted mirror for discovery")
+            return utils.download_file(self.file, target_file)
 
     def get_species_name(self, genome_uuid: str) -> str:
         scientific_name = self.metadata_client.get_scientific_name(genome_uuid)
@@ -125,7 +125,7 @@ class OldFTPFileLocator(file_locator.FileLocator):
         if self.storage_media == StorageMediaType.DISK:
             return utils.copy_file(self.file, target_file)
         elif self.storage_media == StorageMediaType.SERVER:
-            raise ValueError("Provide a mounted mirror for discovery")
+            return utils.download_file(self.file, target_file)
 
     def get_division_segment(self):
         if self.division == "EnsemblVertebrates":

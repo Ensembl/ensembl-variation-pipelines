@@ -16,10 +16,9 @@
 
 import sys
 import argparse
-import subprocess
 import os
 
-from helper import parse_ini, get_db_name
+import genome_db as core
 
 
 def parse_args(args=None):
@@ -51,125 +50,9 @@ def parse_args(args=None):
         required=False,
         help="file with chromomsome sizes, default - <species>_<assembly>.chrom.sizes in the same directory.",
     )
-    parser.add_argument(
-        "--force",
-        dest="force",
-        action="store_true",
-        help="forcefully create config even if already exists",
-    )
 
+    parser.add_argument("--force", action="store_true")
     return parser.parse_args(args)
-
-
-def generate_chrom_sizes(
-    server: dict,
-    core_db: str,
-    chrom_sizes: str,
-    assembly: str = "grch38",
-    force: bool = False,
-) -> None:
-    """Generate a chromosome sizes file from the core database.
-
-    Writes seq_region lengths and synonym lengths with deduplication.
-
-    Args:
-        server (dict): Server connection mapping.
-        core_db (str): Core database name.
-        chrom_sizes (str): Output chrom sizes filename.
-        assembly (str): Assembly identifier used to filter coord_system.
-        force (bool): If True overwrite existing file.
-
-    Returns:
-        None
-    """
-    if os.path.exists(chrom_sizes) and not force:
-        print(f"[INFO] {chrom_sizes} file already exists, skipping ...")
-        return
-
-    query = f"SELECT coord_system_id FROM coord_system WHERE version = '{assembly}';"
-    process = subprocess.run(
-        [
-            "mysql",
-            "--host",
-            server["host"],
-            "--port",
-            server["port"],
-            "--user",
-            server["user"],
-            "--database",
-            core_db,
-            "-N",
-            "--execute",
-            query,
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    coord_ids = (
-        "(" + ",".join([id for id in process.stdout.decode().strip().split("\n")]) + ")"
-    )
-
-    query = f"SELECT name, length FROM seq_region WHERE coord_system_id IN {coord_ids};"
-    process = subprocess.run(
-        [
-            "mysql",
-            "--host",
-            server["host"],
-            "--port",
-            server["port"],
-            "--user",
-            server["user"],
-            "--database",
-            core_db,
-            "-N",
-            "--execute",
-            query,
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-
-    with open(chrom_sizes, "w") as file:
-        file.write(process.stdout.decode())
-
-    query = f"SELECT ss.synonym, s.length FROM seq_region AS s, seq_region_synonym AS ss WHERE s.seq_region_id = ss.seq_region_id AND s.coord_system_id IN {coord_ids};"
-    process = subprocess.run(
-        [
-            "mysql",
-            "--host",
-            server["host"],
-            "--port",
-            server["port"],
-            "--user",
-            server["user"],
-            "--database",
-            core_db,
-            "-N",
-            "--execute",
-            query,
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-
-    with open(chrom_sizes, "a") as file:
-        file.write(process.stdout.decode().strip())
-
-    # remove duplicates
-    with open(chrom_sizes, "r") as file:
-        lines = file.readlines()
-
-    lengths = {}
-    for line in lines:
-        name, length = [col.strip() for col in line.split("\t")]
-        if name not in lengths or int(lengths[name]) < int(length):
-            lengths[name] = length
-
-    with open(chrom_sizes, "w") as file:
-        for name in lengths:
-            # we will keep length + 1 because bedToBigBed fails if it finds variant at boundary
-            length = int(lengths[name]) + 1
-            file.write(f"{name}\t{str(length)}\n")
 
 
 def main(args=None):
@@ -187,12 +70,42 @@ def main(args=None):
 
     species = args.species
     assembly = args.assembly
+    version = args.version
     chrom_sizes = args.chrom_sizes or f"{species}_{assembly}.chrom.sizes"
     ini_file = args.ini_file or "DEFAULT.ini"
-    core_server = parse_ini(ini_file, "core")
-    core_db = get_db_name(core_server, args.version, species, type="core")
 
-    generate_chrom_sizes(core_server, core_db, chrom_sizes, assembly, args.force)
+    if not args.force and os.path.exists(chrom_sizes):
+        print(f"[INFO] {chrom_sizes} file already exists, skipping ...")
+        return
+
+    core_client = core.CoreDBClient(ini_file=ini_file, species=species, version=version)
+
+    if not assembly or any(c in assembly for c in ("'", chr(92))):
+        raise ValueError("Invalid assembly")
+    rows = core_client.run_query(f"""
+        SELECT sr.name, sr.length FROM seq_region sr JOIN coord_system cs USING (coord_system_id)
+        WHERE cs.version = '{assembly}'
+        UNION ALL
+        SELECT ss.synonym, sr.length FROM seq_region sr
+        JOIN coord_system cs USING (coord_system_id)
+        JOIN seq_region_synonym ss USING (seq_region_id)
+        WHERE cs.version = '{assembly}'
+    """)
+    if not rows:
+        raise RuntimeError("No chromosome sizes returned")
+    lengths = chromosome_sizes(rows.splitlines())
+    with open(chrom_sizes, "w") as output:
+        for name, length in lengths.items():
+            print(name, length, sep="\t", file=output)
+
+
+def chromosome_sizes(rows):
+    """Reserve one extra position for insertions at the track boundary."""
+    lengths = {}
+    for row in rows:
+        name, size = row.split("\t")
+        lengths[name] = max(lengths.get(name, 0), int(size) + 1)
+    return lengths
 
 
 if __name__ == "__main__":

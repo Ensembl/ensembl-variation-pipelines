@@ -39,4 +39,4 @@ clean: \
 
 install-deps: .venv/ \
 	$(call print-help,install-deps,Install package and all dependencies into the virtualenv.)
-	.venv/bin/python -m pip install .
+	.venv/bin/python -m pip install . ../../src/python

@@ -18,7 +18,7 @@ import sys
 import argparse
 import os
 
-import genome_db as core
+from ensembl.variation_utils.clients import core
 
 
 def parse_args(args=None):

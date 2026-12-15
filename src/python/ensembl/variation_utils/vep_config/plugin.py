@@ -1,0 +1,144 @@
+import json
+import os
+import subprocess
+from abc import ABC, abstractmethod
+from typing import Dict, List
+
+
+#
+# Plugin Matchers
+#
+class PluginArgsBuilder(ABC):
+    @abstractmethod
+    def match(self) -> bool:
+        pass
+
+    def get_args(self) -> str:
+        pass
+
+
+class PluginArgsBuilderFactory:
+    def __init__(self):
+        self._builder: PluginArgsBuilder = None
+
+    def set_builder(
+        self, type: str = "CURRENT", repo_dir: str = None
+    ) -> PluginArgsBuilder:
+        if type == "CURRENT":
+            self._builder = CurrentPluginArgsBuilder(repo_dir=repo_dir)
+        return self._builder
+
+
+class CurrentPluginArgsBuilder(PluginArgsBuilder):
+    def __init__(
+        self,
+        species: str = None,
+        assembly: str = None,
+        version: int = None,
+        repo_dir: str = None,
+    ) -> None:
+        self.matcher = RepoPluginConfigMatcher(repo_dir)
+        self.species = species
+        self.assembly = assembly
+        self.version = version
+
+    @property
+    def base_path(self):
+        assembly = "grch37" if self.assembly == "GRCh37" else "grch38"
+        return os.path.join(
+            os.environ["PLUGIN_DATA_DIR"],
+            assembly,
+            f"e{self.version}",
+            "vep/plugin_data",
+        )
+
+    def match(self, plugin_name: str) -> bool:
+        return self.matcher.match(plugin_name, self.species)
+
+    def get_args(self, plugin_name: str) -> Dict:
+        if plugin_name == "CADD":
+            base_path = self.base_path.replace(
+                f"/e{self.version}/", f"/e{max(114, self.version)}/"
+            )
+
+            if self.species == "sus_scrofa":
+                snv = os.path.join(base_path, "ALL_pCADD-PHRED-scores.tsv.gz")
+                self.check_plugin_files(plugin_name, [snv])
+
+                return {"snv": snv}
+
+            snv = os.path.join(
+                base_path, f"CADD_{self.assembly}_1.7_whole_genome_SNVs.tsv.gz"
+            )
+            indels = os.path.join(base_path, f"CADD_{self.assembly}_1.7_InDels.tsv.gz")
+
+            self.check_plugin_files(plugin_name, [snv, indels])
+
+            return {"snv": snv, "indels": indels}
+
+        return None
+
+    def check_plugin_files(
+        self, plugin: str, files: List, exit_rule: str = "exit"
+    ) -> bool:
+        """Raise for missing required files and skip optional data."""
+        for file in files:
+            if not os.path.isfile(file):
+                if exit_rule == "skip":
+                    print(
+                        f"[INFO] Cannot get {plugin} data file - {file}. Skipping ..."
+                    )
+                    return False
+
+                raise FileNotFoundError(
+                    f"[ERROR] Cannot get {plugin} data file - {file}. Exiting ..."
+                )
+
+        return True
+
+
+class RepoPluginConfigMatcher:
+    def __init__(
+        self, repo_dir: str = None, config_filename: str = "plugin_config.txt"
+    ):
+
+        self.repo_dir = repo_dir or os.environ["ENSEMBL_ROOT_DIR"]
+        self.config_file = os.path.join(self.repo_dir, "VEP_plugins", config_filename)
+
+    def match(self, plugin_name: str, species) -> bool:
+
+        cmd_generate_plugin_config_json = "use JSON;"
+        cmd_generate_plugin_config_json += f"open IN, '{self.config_file}';"
+        cmd_generate_plugin_config_json += "my @content = <IN>;"
+        cmd_generate_plugin_config_json += "close IN;"
+        cmd_generate_plugin_config_json += (
+            "my $VEP_PLUGIN_CONFIG = eval join('', @content);"
+        )
+        cmd_generate_plugin_config_json += "print encode_json($VEP_PLUGIN_CONFIG);"
+
+        process = subprocess.run(
+            ["perl", "-e", cmd_generate_plugin_config_json],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        if process.returncode != 0:
+            print(
+                f"[ERROR] Cannot read plugin config file - {self.config_file}"
+                + "\tError{process.stderr.decode()}\nExiting ..."
+            )
+            return False
+
+        plugin_config = json.loads(process.stdout)
+
+        if "plugins" in plugin_config:
+            for plugin in plugin_config["plugins"]:
+                if plugin["key"] == plugin_name:
+                    if "species" not in plugin:
+                        return True
+                    else:
+                        return species in plugin["species"]
+        else:
+            print(f"[WARNING] No plugin could be found in config {self.config_file}")
+
+        print(f"[WARNING] Could not find {plugin_name} in config {self.config_file}")
+        return False

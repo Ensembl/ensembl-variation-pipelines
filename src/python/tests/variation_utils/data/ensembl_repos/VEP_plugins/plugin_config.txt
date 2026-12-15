@@ -1,0 +1,8 @@
+my $VEP_PLUGIN_CONFIG = {
+    "plugins" => [
+        {"key" => "CADD", "species" => ["homo_sapiens", "sus_scrofa"]},
+        {"key" => "SpliceAI", "species" => ["homo_sapiens"]},
+        {"key" => "Downstream"},
+        {"key" => "AlphaMissense", "species" => ["homo_sapiens"]}
+    ]
+};

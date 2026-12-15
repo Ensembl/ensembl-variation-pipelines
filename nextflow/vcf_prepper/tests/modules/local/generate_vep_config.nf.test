@@ -1,0 +1,38 @@
+nextflow_process {
+    name "Legacy VEP configuration"
+    script "modules/local/generate_vep_config.nf"
+    process "GENERATE_VEP_CONFIG"
+
+    for (mode in [0, 1]) {
+        def force = mode
+        test("existing INI with force_create_config=${force} and a missing cache") {
+            when {
+                params {
+                    ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                    version = 110
+                    force_create_config = force
+                    use_vep_cache = 1
+                }
+                process {
+                    """
+                    file("${workDir}/vep.ini").text = 'offline 1'
+                    input[0] = [genome:'human', genome_uuid:'fixture', species:'homo_sapiens',
+                                assembly:'GRCh38', vep_config:"${workDir}/vep.ini",
+                                fasta_dir:"${workDir}", cache_dir:"${workDir}/missing",
+                                conservation_data_dir:"${workDir}"]
+                    """
+                }
+            }
+            then {
+                if (force) {
+                    assert process.failed
+                    assert process.errorReport.contains('missing/homo_sapiens/110_GRCh38')
+                } else {
+                    assert process.success
+                    assert process.out[0][0] == 'human'
+                }
+                assert file("${workDir}/vep.ini").text == 'offline 1'
+            }
+        }
+    }
+}

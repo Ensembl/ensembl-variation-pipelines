@@ -28,14 +28,14 @@ nextflow_process {
                 population_data_file = ""
             }
             process {
-                """                
+                """
                 meta = [
                     'species':'homo_sapiens',
                     'assembly':'GRCh38',
                     'index_type': 'tbi'
                 ]
                 vcf = "${moduleDir}/tests/testdata/test.vcf_VEP.vcf.gz"
-                vcf_index = "${moduleDir}/tests/testdata/test.vcf_VEP.vcf.gz.csi"
+                vcf_index = "${moduleDir}/tests/testdata/test.vcf_VEP.vcf.gz.tbi"
 
                 input[0] = tuple(meta, vcf, vcf_index)
                 """
@@ -74,14 +74,14 @@ nextflow_process {
                 population_data_file = "${projectDir}/assets/population_data.json"
             }
             process {
-                """                
+                """
                 def meta = [
                     'species':'homo_sapiens',
                     'assembly':'GRCh38',
                     'index_type': 'tbi'
                 ]
                 vcf = file("${moduleDir}/tests/testdata/test.vcf_VEP.vcf.gz")
-                vcf_index = file("${moduleDir}/tests/testdata/test.vcf_VEP.vcf.gz.csi")
+                vcf_index = file("${moduleDir}/tests/testdata/test.vcf_VEP.vcf.gz.tbi")
 
                 input[0] = tuple(meta, vcf, vcf_index)
                 """

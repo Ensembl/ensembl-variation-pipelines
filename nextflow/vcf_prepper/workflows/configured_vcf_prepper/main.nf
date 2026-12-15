@@ -19,6 +19,7 @@ include { FORMAT_VCF } from '../../modules/local/format_vcf'
 include { GENERATE_VEP_CONFIG } from '../../subworkflows/local/generate_vep_config'
 include { RUN_VEP } from '../../subworkflows/local/run_vep'
 include { COUNT_VCF_VARIANT } from '../../modules/local/count_vcf_variant'
+include { SUMMARY_STATS } from '../../modules/local/summary_stats'
 include { PUBLISH_API } from '../../modules/local/publish_api'
 
 workflow CONFIGURED_VCF_PREPPER {
@@ -71,5 +72,11 @@ workflow CONFIGURED_VCF_PREPPER {
         .filter { meta, vcf, index, count -> count.toLong() > 0 }
         .map { meta, vcf, index, count -> tuple(meta, vcf, index) }
 
-    PUBLISH_API(nonempty)
+    // Publishing copies leaves the work files available to track tasks and -resume.
+    if (!params.skip_stats) {
+        SUMMARY_STATS(nonempty)
+        PUBLISH_API(SUMMARY_STATS.out)
+    } else if (!params.skip_vep) {
+        PUBLISH_API(nonempty)
+    }
 }

@@ -15,11 +15,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
- 
+
 process SUMMARY_STATS {
   memory {((vcf.size() * 1.25 * 1.B) + 2.GB) * task.attempt}
 
-  input: 
+  input:
     tuple val(meta), path(vcf), path(vcf_index)
 
   output:
@@ -32,14 +32,14 @@ process SUMMARY_STATS {
   def flag_index = (index_type == "tbi" ? "-t" : "-c")
   output_file =  "UPDATED_SS_" + file(vcf).getName()
   vcf_index = output_file + ".${index_type}"
-  
+
   if (params.containsKey('population_data_file') && params.population_data_file == "") {
     population_data_file = ""
   }
   else if (params.population_data_file){
     population_data_file = "--population_data_file " + params.population_data_file
   }
-  else if (!params.structural_variant && file("${projectDir}/assets/population_data.json").exists()){
+  else if (meta.frequency_configured != false && !params.structural_variant && file("${projectDir}/assets/population_data.json").exists()){
     population_data_file = "--population_data_file " + "${projectDir}/assets/population_data.json"
   }
   else {
@@ -53,7 +53,7 @@ process SUMMARY_STATS {
     ${vcf} \
     -O ${output_file} \
     ${population_data_file}
-  
+
   bcftools index ${flag_index} ${output_file}
   """
 }

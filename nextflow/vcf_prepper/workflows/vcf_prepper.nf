@@ -112,6 +112,11 @@ workflow VCF_PREPPER {
     }
   }
 
+  def validator = new ProcessBuilder(['python3', "${projectDir}/bin/validate_config.py".toString(),
+      params.input_config.toString()]).redirectErrorStream(true).start()
+  def message = validator.inputStream.text
+  if (validator.waitFor()) error("Invalid input configuration - ${message}")
+
   def slurper = new groovy.json.JsonSlurper()
   params.config = slurper.parse(new java.io.File(params.input_config))
 

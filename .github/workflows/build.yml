@@ -1,0 +1,33 @@
+name: Build and check pipeline tools
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tool: [merge_bed, vcf_to_bed, bed_to_wig]
+    defaults:
+      run:
+        working-directory: src/rust/ensembl/${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo build --release --locked
+      - run: cargo test --locked
+      - run: cargo clippy --locked
+      # Surface existing formatting debt without reformatting the entire moved crate.
+      - run: cargo fmt --check
+        continue-on-error: ${{ matrix.tool == 'vcf_to_bed' }}
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ">=3.12 <4"
+      - run: python -m pip install build ruff
+      - run: python -m build src/python
+      - run: ruff check --select E9,F,I,B015 src/python
+      - run: ruff format --check src/python

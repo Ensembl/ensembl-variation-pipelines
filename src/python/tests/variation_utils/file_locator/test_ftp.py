@@ -1,7 +1,50 @@
 import pytest
 
-from ensembl.variation_utils.clients import core
+from ensembl.variation_utils.clients import core, metadata
 from ensembl.variation_utils.file_locator import ftp
+
+
+class TestFTPFileLocator:
+    @pytest.fixture
+    def metadata_db_client(self, ini_file):
+        return metadata.MetadataDBClient(ini_file=ini_file)
+
+    @pytest.fixture
+    def ftp_file_locator(self):
+        return ftp.FTPFileLocator()
+
+    def test_defaults(self, ftp_file_locator):
+        # default storage media - disk
+        assert ftp_file_locator.storage_media == ftp.StorageMediaType.DISK
+        assert ftp_file_locator.base_path == "/path/to/ftp/dir"
+
+    def test_storage_media_update(self, ftp_file_locator):
+        ftp_file_locator.storage_media = ftp.StorageMediaType.SERVER
+
+        assert ftp_file_locator.storage_media == ftp.StorageMediaType.SERVER
+        assert (
+            ftp_file_locator.base_path == "https://ftp.ebi.ac.uk/pub/ensemblorganisms"
+        )
+
+    def test_species_name(self, ftp_file_locator, metadata_db_client):
+        ftp_file_locator.metadata_client = metadata_db_client
+
+        assert (
+            ftp_file_locator.get_species_name("2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb")
+            == "Homo_sapiens"
+        )
+        with pytest.raises(Exception):
+            ftp_file_locator.get_species_name("non_existing")
+
+    def test_assembly(self, ftp_file_locator, metadata_db_client):
+        ftp_file_locator.metadata_client = metadata_db_client
+
+        assert (
+            ftp_file_locator.get_assembly("2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb")
+            == "GCA_000001405.29"
+        )
+        with pytest.raises(Exception):
+            ftp_file_locator.get_assembly("non_existing")
 
 
 class TestOldFTPFileLocator:

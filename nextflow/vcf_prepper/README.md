@@ -155,7 +155,7 @@ user = <user>
 
 Add the appropriate server information so that the core database related to the species and Ensembl version can be found.
 
-- `repo_dir` : (optional) the location of the Ensembl repositories, default: `/hps/software/users/ensembl/repositories/${USER}`. 
+- `repo_dir` supplies the parent of the Ensembl checkouts. Set it in the run config or set `ENSEMBL_ROOT_DIR`. It defaults to the launch directory. Keep test checkouts outside this pipeline to exclude external sources from coverage.
 
 - `skip_vep` : (optional) If value is 1, the pipeline will skip running `nextflow-vep`, default: `0`. 
 

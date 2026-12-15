@@ -76,6 +76,128 @@ class CurrentPluginArgsBuilder(PluginArgsBuilder):
 
             return {"snv": snv, "indels": indels}
 
+        if plugin_name == "REVEL":
+            data_file = os.path.join(
+                os.environ["PLUGIN_DATA_DIR"],
+                "REVEL",
+                f"new_tabbed_revel_{self.assembly.lower()}.tsv.gz",
+            )
+
+            self.check_plugin_files(plugin_name, [data_file])
+
+            return {"data_file": data_file}
+
+        if plugin_name == "SpliceAI":
+            base_path = self.base_path.replace(
+                f"/e{self.version}/", f"/e{max(113, self.version)}/"
+            )
+            ucsc_assembly = "hg38" if self.assembly == "GRCh38" else "hg19"
+            snv = os.path.join(
+                base_path, f"spliceai_scores.masked.snv.{ucsc_assembly}.vcf.gz"
+            )
+            indels = os.path.join(
+                base_path, f"spliceai_scores.masked.indel.{ucsc_assembly}.vcf.gz"
+            )
+
+            self.check_plugin_files(plugin_name, [snv, indels])
+
+            return {"snv": snv, "indel": indels}
+
+        if plugin_name == "Phenotypes":
+            pl_assembly = f"_{self.assembly}" if self.species == "homo_sapiens" else ""
+            file = os.path.join(
+                self.base_path,
+                f"Phenotypes_data_files/Phenotypes.pm_{self.species}_{self.version}{pl_assembly}.gvf.gz",
+            )
+
+            if not self.check_plugin_files(plugin_name, [file], "skip"):
+                return None
+
+            return {
+                "file": file,
+                "id_match": 1,
+                "cols": "phenotype&source&id&type&clinvar_clin_sig",
+            }
+
+        if plugin_name == "IntAct":
+            mutation_file = os.path.join(self.base_path, "mutations.tsv")
+            mapping_file = os.path.join(self.base_path, "mutation_gc_map.txt.gz")
+
+            self.check_plugin_files(plugin_name, [mutation_file, mapping_file])
+
+            return {
+                "mutation_file": mutation_file,
+                "mapping_file": mapping_file,
+                "pmid": 1,
+            }
+
+        if plugin_name == "AncestralAllele":
+            # TMP - 110 datafile has 109 in the file name
+            pl_version = "109" if self.assembly == "GRCh38" else "e75"
+            file = os.path.join(
+                self.base_path,
+                f"homo_sapiens_ancestor_{self.assembly}_{pl_version}.fa.gz",
+            )
+
+            self.check_plugin_files(plugin_name, [file])
+
+            return {"file": file}
+
+        if plugin_name == "Conservation":
+            conservation_data_dir = os.path.join(
+                os.environ["PLUGIN_DATA_DIR"], "Conservation"
+            )
+            file = os.path.join(
+                conservation_data_dir,
+                f"gerp_conservation_scores.{self.species}.{self.assembly}.bw",
+            )
+
+            if not self.check_plugin_files(plugin_name, [file], "skip"):
+                return None
+
+            return {"file": file}
+
+        if plugin_name == "MaveDB":
+            file = os.path.join(self.base_path, "MaveDB_variants.tsv.gz")
+
+            if not self.check_plugin_files(plugin_name, [file], "skip"):
+                return None
+
+            return {
+                "file": file,
+                "cols": "MaveDB_score:MaveDB_urn",
+                "transcript_match": 1,
+            }
+
+        if plugin_name == "AlphaMissense":
+            # Alphamissense do not have data file in e110 directory or below
+            base_path = self.base_path.replace(
+                f"/e{self.version}/", f"/e{max(111, self.version)}/"
+            )
+            file = os.path.join(base_path, "AlphaMissense_hg38.tsv.gz")
+
+            if not self.check_plugin_files(plugin_name, [file], "skip"):
+                return None
+
+            return {"file": file}
+
+        if plugin_name == "ClinPred":
+            # ClinPred do not have data file in e113 directory or below
+            base_path = self.base_path.replace(
+                f"/e{self.version}/", f"/e{max(113, self.version)}/"
+            )
+            file_name = (
+                "ClinPred_hg38_sorted_tabbed.tsv.gz"
+                if self.assembly == "GRCh38"
+                else "ClinPred_tabbed.tsv.gz"
+            )
+            file = os.path.join(base_path, "ClinPred", file_name)
+
+            if not self.check_plugin_files(plugin_name, [file], "skip"):
+                return None
+
+            return {"file": file}
+
         return None
 
     def check_plugin_files(

@@ -93,3 +93,72 @@ def test_plugin_paths_are_independent(monkeypatch, repo_dir):
     builder.get_args("ClinPred")
     builder.assembly = "GRCh38"
     assert "/grch38/e110/" in builder.base_path
+
+
+def test_plugin_data_from_runtime_root(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLUGIN_DATA_DIR", str(tmp_path))
+    builder = plugin.CurrentPluginArgsBuilder("homo_sapiens", "GRCh38", 110)
+    assert builder.get_args("Conservation") is None
+    with pytest.raises(FileNotFoundError):
+        builder.get_args("REVEL")
+    for name, key, relative in [
+        ("REVEL", "data_file", "REVEL/new_tabbed_revel_grch38.tsv.gz"),
+        (
+            "Conservation",
+            "file",
+            "Conservation/gerp_conservation_scores.homo_sapiens.GRCh38.bw",
+        ),
+    ]:
+        data = tmp_path / relative
+        data.parent.mkdir()
+        data.touch()
+        assert builder.get_args(name) == {key: str(data)}
+
+
+def test_spliceai_requires_both_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLUGIN_DATA_DIR", str(tmp_path))
+    builder = plugin.CurrentPluginArgsBuilder("homo_sapiens", "GRCh38", 110)
+    directory = tmp_path / "grch38/e113/vep/plugin_data"
+    directory.mkdir(parents=True)
+    paths = {
+        kind: directory / f"spliceai_scores.masked.{kind}.hg38.vcf.gz"
+        for kind in ["snv", "indel"]
+    }
+    paths["snv"].touch()
+    with pytest.raises(FileNotFoundError):
+        builder.get_args("SpliceAI")
+    paths["indel"].touch()
+    assert builder.get_args("SpliceAI") == {k: str(p) for k, p in paths.items()}
+
+
+def test_required_intact_and_optional_mavedb(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLUGIN_DATA_DIR", str(tmp_path))
+    builder = plugin.CurrentPluginArgsBuilder("homo_sapiens", "GRCh38", 114)
+    directory = tmp_path / "grch38/e114/vep/plugin_data"
+    directory.mkdir(parents=True)
+    mutations = directory / "mutations.tsv"
+    mappings = directory / "mutation_gc_map.txt.gz"
+    mutations.touch()
+    with pytest.raises(FileNotFoundError, match="mutation_gc_map"):
+        builder.get_args("IntAct")
+    mappings.touch()
+    assert builder.get_args("IntAct") == {
+        "mutation_file": str(mutations),
+        "mapping_file": str(mappings),
+        "pmid": 1,
+    }
+    assert builder.get_args("MaveDB") is None
+    scores = directory / "MaveDB_variants.tsv.gz"
+    scores.touch()
+    assert builder.get_args("MaveDB") == {
+        "file": str(scores),
+        "cols": "MaveDB_score:MaveDB_urn",
+        "transcript_match": 1,
+    }
+
+
+@pytest.mark.parametrize("name", ["Phenotypes", "AlphaMissense", "ClinPred"])
+def test_optional_plugin_missing(tmp_path, monkeypatch, name):
+    monkeypatch.setenv("PLUGIN_DATA_DIR", str(tmp_path))
+    builder = plugin.CurrentPluginArgsBuilder("homo_sapiens", "GRCh38", 114)
+    assert builder.get_args(name) is None

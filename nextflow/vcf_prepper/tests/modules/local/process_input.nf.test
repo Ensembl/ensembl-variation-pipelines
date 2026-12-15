@@ -1,0 +1,78 @@
+nextflow_process {
+    name "Local VCF input"
+    script "modules/local/process_input.nf"
+    process "PROCESS_INPUT"
+
+    for (item in ['tbi', 'csi']) {
+        def kind = item
+        test("pair a local VCF with its ${kind} sidecar") {
+            def source = kind == 'tbi' ? 'tests/data/test_runvep.vcf.gz' : 'tests/testdata/test.vcf.gz'
+            when {
+                process {
+                    """
+                    input[0] = tuple([file_type:'local', source:'EVA'], "${projectDir}/${source}")
+                    """
+                }
+            }
+            then {
+                assert process.success
+                def row = process.out[0][0]
+                assert row[0].index_type == kind
+                assert row[0].source == 'EVA'
+                assert row[1] == "${projectDir}/${source}"
+                assert row[2] == "${row[1]}.${kind}"
+                def query = ['bcftools', 'query', '-r', '1:230710048', '-f', '%ID', row[1]].execute()
+                assert query.text.trim() == 'rs699'
+                assert query.waitFor() == 0
+            }
+        }
+    }
+
+    for (item in ['missing VCF', 'empty VCF', 'missing index', 'empty index']) {
+        def problem = item
+        test("reject a local input with ${problem}") {
+            when {
+                process {
+                    """
+                    def vcf = file("${workDir}/sample.vcf.gz")
+                    if ('${problem}' != 'missing VCF') {
+                        vcf.text = '${problem}' == 'empty VCF' ? '' : 'data'
+                    }
+                    if ('${problem}' != 'missing index') {
+                        file(vcf.toString() + '.tbi').text = '${problem}' == 'empty index' ? '' : 'index'
+                    }
+                    input[0] = tuple([file_type:'local'], vcf.toString())
+                    """
+                }
+            }
+            then {
+                assert process.failed
+                assert process.errorReport.contains(problem.endsWith('VCF') ?
+                    'Missing or empty local VCF' : 'No non-empty TBI or CSI')
+            }
+        }
+    }
+
+    for (item in ['tbi', 'csi']) {
+        def preferred = item
+        test("select ${preferred} when TBI is ${preferred == 'tbi' ? 'present' : 'empty'} alongside CSI") {
+            when {
+                process {
+                    """
+                    def sample = "${workDir}/sample.vcf.gz"
+                    file(sample).text = 'data'
+                    file(sample + '.tbi').text = '${preferred}' == 'tbi' ? 'index' : ''
+                    file(sample + '.csi').text = 'index'
+                    input[0] = tuple([file_type:'local'], sample)
+                    """
+                }
+            }
+            then {
+                assert process.success
+                def row = process.out[0][0]
+                assert row[0].index_type == preferred
+                assert row[2] == "${row[1]}.${preferred}"
+            }
+        }
+    }
+}

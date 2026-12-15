@@ -89,6 +89,12 @@ This is a json configuration file containing the source file information. You ha
 }
 ```
 
+Each local VCF needs a non-empty file and an adjacent non-empty index.
+For `file_type` set to `remote`, the worker needs GNU Wget with HTTP retry
+support. It downloads the VCF and index into a separate task directory for
+each input. Both modes try `.tbi` first and fall back to `.csi`. Staging
+checks file presence and size only.
+
 - `output_dir` : (optional) Give the full path of the dir where the outputs will be generated, default: `/nfs/production/flicek/ensembl/variation/new_website`
 
 The generated VEP VCF and track files will be stored there. The directory structure would be - 

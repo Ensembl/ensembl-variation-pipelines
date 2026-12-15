@@ -125,7 +125,7 @@ nextflow_pipeline {
         }
     }
 
-    for (mode in ['vep_stats', 'tracks']) {
+    for (mode in ['all', 'vep_tracks', 'vep_stats', 'tracks_stats', 'tracks', 'empty', 'empty_annotated']) {
         def scenario = mode
         test("configured outputs - ${scenario}") {
             when {
@@ -162,7 +162,7 @@ nextflow_pipeline {
                 def publish = !scenario.startsWith('empty') && scenario != 'tracks'
                 def tracks = !scenario.startsWith('empty') && scenario != 'vep_stats'
                 assert file(api).exists() == publish
-                for (suffix in ['-details.bb', '-dbsnp-details.bb']) {
+                for (suffix in ['-details.bb', '-summary.bw', '-dbsnp-details.bb', '-dbsnp-summary.bw']) {
                     assert (file(base + suffix).length() > 0) == tracks
                 }
                 if (publish) {

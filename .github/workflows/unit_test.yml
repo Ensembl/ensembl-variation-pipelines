@@ -41,6 +41,7 @@ jobs:
               - '.github/**'
             vcf_prepper:
               - 'src/python/**'
+              - 'src/rust/ensembl/**'
               - 'nextflow/vcf_prepper/**'
               - '.github/**'
             vep_prepper:
@@ -196,6 +197,9 @@ jobs:
 
           # add PERL5LIB to env variable
           echo "PERL5LIB=$PERL5LIB" >> $GITHUB_ENV
+
+      - name: Build merge tool from locked sources
+        run: cargo build --release --locked --manifest-path ../../src/rust/ensembl/merge_bed/Cargo.toml
 
       - name: test
         run: |

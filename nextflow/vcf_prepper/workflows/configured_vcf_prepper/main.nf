@@ -1,0 +1,75 @@
+/*
+ * See the NOTICE file distributed with this work for additional information
+ * regarding copyright ownership.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+include { STAGE_INPUT } from '../../modules/local/process_input.nf'
+include { FORMAT_VCF } from '../../modules/local/format_vcf'
+include { GENERATE_VEP_CONFIG } from '../../subworkflows/local/generate_vep_config'
+include { RUN_VEP } from '../../subworkflows/local/run_vep'
+include { COUNT_VCF_VARIANT } from '../../modules/local/count_vcf_variant'
+include { PUBLISH_API } from '../../modules/local/publish_api'
+
+workflow CONFIGURED_VCF_PREPPER {
+    take:
+    genomes
+    inputs
+    config
+
+    main:
+    STAGE_INPUT(inputs.map { genome, source, location ->
+        tuple(source + [genome_info: genome], location)
+    })
+    staged = STAGE_INPUT.out.map { meta, vcf, index ->
+        tuple(meta.genome_info, meta.subMap(['source', 'file_type', 'multiple_source', 'sources']),
+            file(vcf), file(index))
+    }
+        .combine(genomes.map { genome -> tuple(genome, true) }, by: 0)
+        .map { genome, source, vcf, idx, ready -> tuple(genome, source, vcf, idx) }
+    if (!params.skip_vep) {
+        FORMAT_VCF(staged)
+        GENERATE_VEP_CONFIG(
+            genomes, config.annotation_source.fasta, config.annotation_source.gff,
+            config.annotation_source.cache, config.default_options, config.plugins,
+            config.custom_annotations, params.ini_file, params.version, params.release_id,
+            params.repo_dir, params.population_data_file ?: "${projectDir}/assets/population_data.json"
+        )
+        // Adapt to the basename-keyed VEP interface used by RUN_VEP.
+        vep_inputs = FORMAT_VCF.out.combine(GENERATE_VEP_CONFIG.out, by: 0)
+            .map { genome, source, vcf, index, ini ->
+                def meta = genome + source + [
+                    chrom_sizes: genome.chrom_sizes_file,
+                    index_type: 'csi',
+                    frequency_configured: !!config.custom_annotations.conf,
+                    file_base_name: "${genome.genome_uuid}-${source.source}",
+                    vep_config: ini.toString()
+                ]
+                tuple(meta, vcf)
+            }
+        RUN_VEP(vep_inputs)
+        annotated = RUN_VEP.out
+    } else {
+        annotated = staged.map { genome, source, vcf, index ->
+            tuple(genome + source + [chrom_sizes: genome.chrom_sizes_file,
+                index_type: index.extension], vcf, index)
+        }
+    }
+
+    COUNT_VCF_VARIANT(annotated)
+    nonempty = COUNT_VCF_VARIANT.out
+        .filter { meta, vcf, index, count -> count.toLong() > 0 }
+        .map { meta, vcf, index, count -> tuple(meta, vcf, index) }
+
+    PUBLISH_API(nonempty)
+}

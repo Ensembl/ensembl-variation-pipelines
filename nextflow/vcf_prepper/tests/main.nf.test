@@ -1,0 +1,85 @@
+/*
+ * See the NOTICE file distributed with this work for additional information
+ * regarding copyright ownership.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+
+nextflow_pipeline {
+
+    name "Test workflow VCF_PREPPER"
+    script "../main.nf"
+    tag "pipeline"
+
+    test("skips - all") {
+
+        when {
+            params {
+				input_config = "${projectDir}/tests/testdata/input_config.json"
+				vep_config = "${projectDir}/tests/testdata/vep_config.json"
+				ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                skip_vep = 1
+                skip_tracks = 1
+                skip_stats = 1
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.contains("Nothing to do...")
+        }
+    }
+
+
+    test("annotate one source and publish a CSI without tracks or statistics") {
+        when {
+            params {
+                output_dir = "${workDir}/annotated"
+                temp_dir = "${workDir}/resources"
+                input_config = "${projectDir}/tests/testdata/input_config.json"
+                vep_config = "${projectDir}/tests/testdata/vep_config_missing_confs.json"
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                version = 110
+                bin_size = 10
+                skip_tracks = 1
+                skip_stats = 1
+            }
+        }
+        then {
+            assert workflow.success
+            def output = "${workDir}/annotated/api/2b5fb047-5992-4dfb-b2fa-1fb4e18d1abb/variation.vcf.gz"
+            assert file(output + '.csi').length() > 0
+            // The pinned nft-vcf reader cannot parse VCF 4.4.
+            def records = path(output).linesGzip.findAll { !it.startsWith('#') }
+            assert records.size() == 1
+            assert records[0].startsWith('1\t230710048\trs699\t')
+            assert records[0].contains('CSQ=')
+        }
+    }
+
+    test("reject unsupported factory before scheduling") {
+        when {
+            params {
+                vep_config = "${workDir}/bad.json"
+                file(vep_config).text = '{"annotation_source":{"cache":{"factory":"current"}}}'
+                input_config = "${projectDir}/tests/testdata/input_config.json"
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains('Invalid configured launch') }
+            assert workflow.stdout.any { it.contains('annotation_source.cache.factory') }
+        }
+    }
+}

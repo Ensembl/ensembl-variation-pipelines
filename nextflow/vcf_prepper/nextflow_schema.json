@@ -1,0 +1,134 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "VCF prepper parameters",
+  "properties": {
+    "release_id": {
+      "type": "integer",
+      "default": 6,
+      "minimum": 1
+    },
+    "repo_dir": {
+      "type": "string",
+      "minLength": 1,
+      "default": "${ENSEMBL_ROOT_DIR} or ${launchDir}"
+    },
+    "input_config": {
+      "type": "string",
+      "minLength": 1,
+      "default": "${projectDir}/assets/input_sources.json"
+    },
+    "ini_file": {
+      "type": "string",
+      "minLength": 1,
+      "default": "${projectDir}/assets/DEFAULT.ini"
+    },
+    "rank_file": {
+      "type": "string",
+      "default": "${projectDir}/assets/variation_consequnce_rank.json"
+    },
+    "population_data_file": {
+      "type": "string"
+    },
+    "sources_meta_file": {
+      "type": "string",
+      "default": "${projectDir}/assets/sources_meta.json"
+    },
+    "output_dir": {
+      "type": "string",
+      "minLength": 1,
+      "default": "${launchDir}"
+    },
+    "temp_dir": {
+      "type": "string",
+      "minLength": 1,
+      "default": "${output_dir}/tmp"
+    },
+    "structural_variant": {
+      "type": "integer",
+      "default": 0,
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "bin_size": {
+      "type": "integer",
+      "default": 250000,
+      "minimum": 1
+    },
+    "remove_nonunique_ids": {
+      "type": "integer",
+      "default": 0,
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "remove_patch_regions": {
+      "type": "integer",
+      "default": 1,
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "skip_vep": {
+      "type": "integer",
+      "default": 0,
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "skip_tracks": {
+      "type": "integer",
+      "default": 0,
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "skip_stats": {
+      "type": "integer",
+      "default": 0,
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "rename_clinvar_ids": {
+      "type": "integer",
+      "default": 1,
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "queue_size": {
+      "type": "integer",
+      "default": 1200,
+      "minimum": 1
+    },
+    "queue": {
+      "type": "string",
+      "default": "production"
+    },
+    "vep_config": {
+      "type": "string",
+      "minLength": 1
+    },
+    "bed_fields": {
+      "type": "string",
+      "default": "${projectDir}/assets/short_variant_bedfields.json"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 110
+    }
+  },
+  "required": [
+    "input_config"
+  ]
+}

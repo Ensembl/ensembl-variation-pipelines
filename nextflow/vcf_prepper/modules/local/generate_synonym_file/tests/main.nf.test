@@ -48,7 +48,7 @@ nextflow_process {
 
             assert process.success
 
-            assert path("${workDir}/homo_sapiens_grch38.synonyms").md5 == path("tests/data/homo_sapiens_grch38.synonyms").md5
+            assert path("${workDir}/homo_sapiens_grch38.synonyms").md5 == "b684d84b1b585de82860bb29bb065bfc"
         }
     }
 }

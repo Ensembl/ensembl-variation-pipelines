@@ -16,10 +16,9 @@
 
 import sys
 import argparse
-import subprocess
 import os
 
-from helper import parse_ini, get_db_name
+import genome_db as core
 
 
 def parse_args(args=None):
@@ -51,103 +50,9 @@ def parse_args(args=None):
         required=False,
         help="file with chromomsome synonyms, default - <species>_<assembly>.synonyms in the same directory.",
     )
-    parser.add_argument(
-        "--force",
-        dest="force",
-        action="store_true",
-        help="forcefully create config even if already exists",
-    )
 
+    parser.add_argument("--force", action="store_true")
     return parser.parse_args(args)
-
-
-def generate_synonym_file(
-    server: dict, core_db: str, synonym_file: str, force: bool = False
-) -> None:
-    """Generate a chromosome synonym file from the core database.
-
-    Queries seq_region and seq_region_synonym tables, post-processes to remove duplicates
-    and resolves names longer than 31 characters where possible.
-
-    Args:
-        server (dict): Server connection mapping.
-        core_db (str): Core database name.
-        synonym_file (str): Output file path.
-        force (bool): If True overwrite existing file, otherwise skip if exists.
-
-    Returns:
-        None
-    """
-    if os.path.exists(synonym_file) and not force:
-        print(f"[INFO] {synonym_file} file already exists, skipping ...")
-        return
-
-    query = f"SELECT ss.synonym, sr.name FROM seq_region AS sr, seq_region_synonym AS ss WHERE sr.seq_region_id = ss.seq_region_id;"
-    process = subprocess.run(
-        [
-            "mysql",
-            "--host",
-            server["host"],
-            "--port",
-            server["port"],
-            "--user",
-            server["user"],
-            "--database",
-            core_db,
-            "-N",
-            "--execute",
-            query,
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-
-    with open(synonym_file, "w") as file:
-        file.write(process.stdout.decode().strip())
-
-    # remove duplicates and change seq region name that are longer than 31 character
-    with open(synonym_file, "r") as file:
-        lines = file.readlines()
-
-    names = {}
-    for line in lines:
-        synonym, name = [col.strip() for col in line.split("\t")]
-        if synonym not in names or len(names[synonym]) > len(name):
-            names[synonym] = name
-
-    new_names = {}
-    for synonym in names:
-        name = names[synonym]
-
-        # add entries for chr prefixed chromsome name from UCSC cases
-        if name.isdigit() or name in ["X", "Y", "MT"]:
-            new_names[f"chr{name}"] = name
-
-        # if name is longer than 31 character we try to take a synonym instead of the name
-        if len(name) > 31:
-            # if the current synonym is less than 31 character we can take it
-            # and it does not need to be in the file
-            if len(synonym) <= 31:
-                pass
-            # if the current synonym is longer than 31 character we look for another synonym of the name
-            else:
-                change_name = synonym
-                for alt_synonym in names:
-                    if names[alt_synonym] == synonym and len(alt_synonym) < 31:
-                        change_name = alt_synonym
-
-                if len(change_name) > 31:
-                    print(
-                        f"[WARNING] cannot resolve {name} to a synonym which is under 31 character"
-                    )
-
-                new_names[synonym] = change_name
-        else:
-            new_names[synonym] = name
-
-    with open(synonym_file, "w") as file:
-        for synonym in new_names:
-            file.write(f"{synonym}\t{new_names[synonym]}\n")
 
 
 def main(args=None):
@@ -165,12 +70,55 @@ def main(args=None):
 
     species = args.species
     assembly = args.assembly
+    version = args.version
     synonym_file = args.synonym_file or f"{species}_{assembly}.synonyms"
     ini_file = args.ini_file or "DEFAULT.ini"
-    core_server = parse_ini(ini_file, "core")
-    core_db = get_db_name(core_server, args.version, species, type="core")
 
-    generate_synonym_file(core_server, core_db, synonym_file, args.force)
+    if not args.force and os.path.exists(synonym_file):
+        print(f"[INFO] {synonym_file} file already exists, skipping ...")
+        return
+
+    core_client = core.CoreDBClient(ini_file=ini_file, species=species, version=version)
+
+    query = f"SELECT ss.synonym, sr.name FROM seq_region AS sr, seq_region_synonym AS ss WHERE sr.seq_region_id = ss.seq_region_id;"
+    query_output = core_client.run_query(query)
+    if query_output is None:
+        raise RuntimeError("Could not load sequence region synonyms")
+    names = resolve_synonyms(query_output.splitlines())
+    with open(synonym_file, "w") as file:
+        for synonym, name in names.items():
+            file.write(f"{synonym}\t{name}\n")
+
+
+def resolve_synonyms(lines):
+    """Resolve duplicate names first, then choose one short alias per long region."""
+    def rank(name):
+        return len(name), name
+
+    canonical = {}
+    for line in lines:
+        alias, name = line.strip().split("\t")
+        canonical[alias] = min(name, canonical.get(alias, name), key=rank)
+
+    short = {}
+    for alias, name in canonical.items():
+        if len(name) > 31 and len(alias) <= 31:
+            short[name] = min(alias, short.get(name, alias), key=rank)
+
+    result = {}
+    for alias, name in canonical.items():
+        if name.isdigit() or name in ("X", "Y", "MT"):
+            result[f"chr{name}"] = name
+        if len(name) <= 31:
+            result[alias] = name
+        elif name in short:
+            result[name] = short[name]
+            if alias != short[name]:
+                result[alias] = short[name]
+        else:
+            print(f"[WARNING] No short alias for {name}")
+            result[alias] = alias
+    return result
 
 
 if __name__ == "__main__":

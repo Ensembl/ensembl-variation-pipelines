@@ -4,7 +4,7 @@ import argparse
 import json
 import shutil
 import sqlite3
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 from itertools import groupby
 from pathlib import Path
@@ -136,27 +136,25 @@ def _write_context(db, directory, context, metadata):
     return {**counts, "placement_issues": dict(placement_issues)}
 
 
-def publish_synonyms(chromosome_evidence, settings, output: Path) -> None:
-    """Resolve history once across the release and publish synonyms per context."""
-    output.mkdir()
+def _publish_contexts(chromosome_evidence, contexts, release, output):
     inputs = [
         json.loads((directory / "input.json").read_text(encoding="utf-8"))
         for directory in chromosome_evidence
     ]
     metadata = {
         "source": "dbSNP",
-        "source_version": settings.get("release"),
+        "source_version": release,
         "file_names": [source["file_names"][0] for source in inputs],
         "file_checksums": [source["file_checksums"][0] for source in inputs],
         "synonym_schema_version": 1,
         "artifact_kind": "source_evidence",
         "consumer_version": __version__,
     }
-    diagnostics = output / "history_diagnostics.jsonl"
     with (
         TemporaryDirectory(prefix="dbsnp-history-", dir=Path.cwd()) as scratch,
         closing(sqlite3.connect(Path(scratch) / "history.sqlite", uri=True)) as db,
     ):
+        diagnostics = Path(scratch) / "history_diagnostics.jsonl"
         _combine_evidence(db, chromosome_evidence)
         rejections = Path(scratch) / "rejections.jsonl"
         duplicate_records = 0
@@ -168,13 +166,13 @@ def publish_synonyms(chromosome_evidence, settings, output: Path) -> None:
                 duplicate_records += 1
                 stream.write((json.dumps(rejection) + "\n").encode())
         history = _resolve_history(db, diagnostics)
-        for context in settings["contexts"]:
+        for context in contexts:
             directory = output / context["species_production_name"] / context["assembly"] / "synonyms"
             directory.mkdir(parents=True)
             counts = _write_context(db, directory, context, metadata)
             summary = {
                 "inputs": inputs,
-                "source_version": settings.get("release"),
+                "source_version": release,
                 "variant_synonyms_emitted": history["history"]["aliases"],
                 "duplicate_current_records_rejected": duplicate_records,
                 **counts,
@@ -185,7 +183,21 @@ def publish_synonyms(chromosome_evidence, settings, output: Path) -> None:
             )
             shutil.copyfile(diagnostics, directory / diagnostics.name)
             shutil.copyfile(rejections, directory / rejections.name)
-    diagnostics.unlink()
+
+
+def publish_synonyms(chromosome_evidence, settings, output: Path) -> None:
+    """Resolve history separately for each distinct set of context inputs."""
+    evidence_by_name = {directory.name: directory for directory in chromosome_evidence}
+    groups = defaultdict(list)
+    for context in settings["contexts"]:
+        metadata_context = dict(context)
+        names = tuple(metadata_context.pop("chromosome_evidence", evidence_by_name))
+        groups[names].append(metadata_context)
+
+    output.mkdir()
+    for names, contexts in groups.items():
+        inputs = [evidence_by_name[name] for name in names]
+        _publish_contexts(inputs, contexts, settings.get("release"), output)
 
 
 def main():

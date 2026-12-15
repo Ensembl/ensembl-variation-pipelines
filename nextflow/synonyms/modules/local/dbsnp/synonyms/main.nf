@@ -6,8 +6,7 @@ process EXTRACT_DBSNP_CHROMOSOME {
     container 'ensembl-synonyms:0.1.0'
 
     input:
-    tuple val(input_number), path(chromosome)
-    val assemblies
+    tuple val(input_number), path(chromosome), val(assemblies)
     path python_source, stageAs: 'synonym_src'
     val python_source_contents
     path shared_source, stageAs: 'shared_src'

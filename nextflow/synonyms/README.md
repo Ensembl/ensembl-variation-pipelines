@@ -90,10 +90,13 @@ LIMIT 5;
 ### Configure and run
 
 Enable dbSNP by adding a `dbSNP` entry under `sources` in `--source_config`.
-Include `ClinVar` in the same configuration to run both sources. The dbSNP
-entry accepts a literal file path or a list of paths under `inputs.chromosome`,
-resolved relative to the configuration file. Supply files from the same release,
-use `release` to label the build, and specify the desired GRCh37 or GRCh38 contexts.
+Include `ClinVar` in the same configuration to run both sources. Set
+`inputs.chromosome` inside each dbSNP context when GRCh37 and GRCh38 use
+different files. A context can inherit `sources.dbSNP.inputs.chromosome`
+when it has no `inputs` of its own. Each value accepts a literal file path or
+a list of paths relative to the configuration file. Use `release` to label
+the build and supply files from that release.
+[Example with separate context inputs](tests/data/dbsnp/source_config.by_context.json)
 
 ```bash
 nextflow run nextflow/synonyms -profile standard \
@@ -103,8 +106,8 @@ nextflow run nextflow/synonyms -profile standard \
 
 ### Output
 
-Nextflow parses each chromosome file in its own task. A downstream task combines
-all the current rsIDs and history claims, resolves aliases once, and writes
+Nextflow parses each distinct chromosome file in its own task. A downstream
+task combines current rsIDs and history claims for each configured input set and writes
 `dbsnp.variant_synonyms.parquet`, `dbsnp.variant_allele_synonyms.parquet`, `dbsnp.summary.json`,
 `history_diagnostics.jsonl`, and `rejections.jsonl` under
 `<outdir>/dbsnp/<species>/<assembly>/synonyms/`. 
@@ -114,7 +117,7 @@ aliases.
 - Each allele row contains the alternate SPDI and any genomic HGVS
 reported on the same allele in the selected chromosome placement. 
 - Allele rows link back through `variant_identifier`.
-- If a current rsID occurs more than once across the supplied records, every
+- If a current rsID occurs more than once across a context's inputs, every
 occurrence is excluded from both Parquet files and recorded in
 `rejections.jsonl` with its input file, line number, and reason
 `duplicate_current_rsid`.

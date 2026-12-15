@@ -1,6 +1,7 @@
 """Read source settings and resolve literal input paths against their config."""
 
 import json
+from functools import partial
 from pathlib import Path
 
 from variation_sources.context import validate_clinvar_context
@@ -57,8 +58,11 @@ def load_source_config(
                     )
             settings["inputs"] = resolved_inputs
         else:
-            validate_inputs, validate_context = source_validators[source]
+            validate_inputs, validate_source_context = source_validators[source]
             settings["inputs"] = validate_inputs(config_path, settings)
+            validate_context = partial(
+                validate_source_context, config_path=config_path, source_inputs=settings["inputs"],
+            )
         settings["source_name"] = source
         seen = set()
         validated = []

@@ -19,6 +19,10 @@ include { FORMAT_VCF } from '../../modules/local/format_vcf'
 include { GENERATE_VEP_CONFIG } from '../../subworkflows/local/generate_vep_config'
 include { RUN_VEP } from '../../subworkflows/local/run_vep'
 include { COUNT_VCF_VARIANT } from '../../modules/local/count_vcf_variant'
+include { SPLIT_VCF } from '../../subworkflows/local/split_vcf'
+include { VCF_TO_BED } from '../../modules/local/vcf_to_bed'
+include { CONCAT_BEDS } from '../../modules/local/concat_beds'
+include { BED_TO_BIGBED } from '../../modules/local/bed_to_bigbed'
 include { SUMMARY_STATS } from '../../modules/local/summary_stats'
 include { PUBLISH_API } from '../../modules/local/publish_api'
 
@@ -72,6 +76,12 @@ workflow CONFIGURED_VCF_PREPPER {
         .filter { meta, vcf, index, count -> count.toLong() > 0 }
         .map { meta, vcf, index, count -> tuple(meta, vcf, index) }
 
+    if (!params.skip_tracks) {
+        SPLIT_VCF(nonempty)
+        VCF_TO_BED(file(params.rank_file, checkIfExists: true), SPLIT_VCF.out.map { meta, vcf, index -> tuple(meta, vcf) })
+        CONCAT_BEDS(VCF_TO_BED.out.groupTuple())
+        BED_TO_BIGBED(CONCAT_BEDS.out)
+    }
     // Publishing copies leaves the work files available to track tasks and -resume.
     if (!params.skip_stats) {
         SUMMARY_STATS(nonempty)

@@ -139,15 +139,15 @@ jobs:
 
       - name: Install UCSC tools
         run: |
-          wget https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/bedToBigBed
-          chmod +x bedToBigBed
-          mv bedToBigBed /usr/local/bin
-          wget https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/wigToBigWig
-          chmod +x wigToBigWig
-          mv wigToBigWig /usr/local/bin
-
-          # add to path
-          echo "PATH=/usr/local/bin:$PATH" >> $GITHUB_ENV
+          for tool in bedToBigBed wigToBigWig bigBedToBed; do
+            echo "Downloading $tool"
+            curl --fail --silent --show-error --location --retry 3 \
+              --connect-timeout 15 --max-time 90 --retry-max-time 180 \
+              "https://hgdownload.soe.ucsc.edu/admin/exe/linux.x86_64/$tool" \
+              --output "$RUNNER_TEMP/$tool"
+            sudo install -m 755 "$RUNNER_TEMP/$tool" "/usr/local/bin/$tool"
+          done
+          echo /usr/local/bin >> "$GITHUB_PATH"
 
       - name: setup nf-test
         run: |
@@ -200,6 +200,9 @@ jobs:
 
       - name: Build merge tool from locked sources
         run: cargo build --release --locked --manifest-path ../../src/rust/ensembl/merge_bed/Cargo.toml
+
+      - name: Build track tools
+        run: make track-tools
 
       - name: test
         run: |

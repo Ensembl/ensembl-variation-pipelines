@@ -45,3 +45,11 @@ def load_fixture(ini_file, data_dir, section, dbname):
         Path(__file__).resolve().parents[4] / "nextflow/vcf_prepper/tests/testdata"
     )
     assert client.load_sql(fixtures / f"{dbname}.dump", dbname) is not None
+
+
+@pytest.fixture(autouse=True)
+def mirrors(monkeypatch, data_dir, repo_dir, plugin_data_dir):
+    monkeypatch.setenv("FTP_NFS_DIR", "/path/to/ftp/dir")
+    monkeypatch.setenv("OLD_FTP_NFS_DIR", "/path/to/old/ftp/dir")
+    monkeypatch.setenv("PLUGIN_DATA_DIR", plugin_data_dir)
+    monkeypatch.setenv("ENSEMBL_ROOT_DIR", repo_dir)

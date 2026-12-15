@@ -21,8 +21,7 @@
 
 include { CREATE_RANK_FILE } from "../modules/local/create_rank_file/main.nf"
 include { PREPARE_GENOME } from "../subworkflows/local/prepare_genome/main.nf"
-include { UPDATE_FIELDS } from "../modules/local/update_fields.nf"
-include { REMOVE_VARIANTS } from "../modules/local/remove_variants.nf"
+include { FORMAT_VCF } from "../modules/local/format_vcf"
 include { RUN_VEP } from "../subworkflows/local/run_vep/main.nf"
 include { COUNT_VCF_VARIANT } from "../modules/local/count_vcf_variant/main.nf"
 include { SPLIT_VCF } from "../subworkflows/local/split_vcf/main.nf"
@@ -130,11 +129,10 @@ workflow VCF_PREPPER {
   // api files
   if (!params.skip_vep) {
     // pre-process
-    UPDATE_FIELDS( PREPARE_GENOME.out )
-    REMOVE_VARIANTS( UPDATE_FIELDS.out )
-    
-    // run vep
-    RUN_VEP( REMOVE_VARIANTS.out )
+    FORMAT_VCF(PREPARE_GENOME.out.map { meta, vcf, idx ->
+      tuple([synonym_file: meta.synonym_file, chrom_sizes_file: meta.chrom_sizes], meta, vcf, idx)
+    })
+    RUN_VEP(FORMAT_VCF.out.map { genome, meta, vcf, idx -> tuple(meta, vcf) })
 
     // post-process
     COUNT_VCF_VARIANT( RUN_VEP.out )

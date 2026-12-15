@@ -150,7 +150,7 @@ workflow VCF_PREPPER {
     // create bed from VCF
     // TODO: vcf_to_bed maybe faster without SPLIT_VCF - needs benchmarking
     SPLIT_VCF( ch_post_api )
-    VCF_TO_BED( CREATE_RANK_FILE.out, SPLIT_VCF.out.transpose() )
+    VCF_TO_BED( CREATE_RANK_FILE.out, SPLIT_VCF.out.map { meta, vcf, idx -> tuple(meta, vcf) } )
     CONCAT_BEDS( VCF_TO_BED.out.groupTuple() )
 
     // create source tracks

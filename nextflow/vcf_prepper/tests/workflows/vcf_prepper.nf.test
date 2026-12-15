@@ -1,0 +1,31 @@
+nextflow_function {
+    name "Legacy VCF source configuration"
+    script "workflows/vcf_prepper.nf"
+
+    test("keep sources distinct and respect per-source release overrides") {
+        function "parse_config"
+        when {
+            params {
+                release_id = 6
+                config = [human: [
+                    [source_name:'EVA data', file_location:'first.vcf.gz', release_id:7],
+                    [source_name:'A/B', file_location:'second.vcf.gz']
+                ]]
+            }
+            function {
+                """
+                input[0] = params.config
+                """
+            }
+        }
+        then {
+            assert function.success
+            def rows = function.result
+            assert rows.collect { it[1] } == ['first.vcf.gz', 'second.vcf.gz']
+            def metadata = rows.collect { it[0] }
+            assert metadata*.source == ['EVA_data', 'A%2FB']
+            assert metadata*.release_id == [7, 6]
+            assert metadata.every { it.multiple_source && it.genome == 'human' }
+        }
+    }
+}

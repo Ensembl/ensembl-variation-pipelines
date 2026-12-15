@@ -1,0 +1,27 @@
+nextflow_process {
+    name "Legacy FASTA preparation"
+    script "modules/local/process_fasta.nf"
+    process "PROCESS_FASTA"
+
+    test("an indexed local FASTA needs no metadata lookup or new download") {
+        when {
+            params {
+                ini_file = "${projectDir}/tests/testdata/test_db.ini"
+                use_old_infra = false
+                overwrite_fasta = false
+            }
+            process {
+                """
+                def reference = file("${projectDir}/subworkflows/local/run_vep/tests/testdata")
+                input[0] = [genome:'local', genome_uuid:'not-in-metadata', species:'human',
+                            assembly:'GRCh38', genome_temp_dir:"${workDir}", fasta_dir:reference.toString()]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out[0][0] == 'local'
+            assert !file("${workDir}/unmasked.fa.gz").exists()
+        }
+    }
+}

@@ -1,0 +1,69 @@
+nextflow_pipeline {
+    name 'ClinVar XML to variant synonyms'
+    script 'main.nf'
+    tag 'pipeline'
+    tag 'clinvar'
+    tag 'clinvar/synonyms'
+
+    test('Extract synonyms for both assemblies from local VCV with an unavailable RCV input') {
+        when {
+            params {
+                source_config = "$baseDir/tests/data/source_config.json"
+                outdir = "$outputDir/results"
+            }
+        }
+        then {
+            assert workflow.success
+            def checkParquet = '''
+                |import json
+                |import sys
+                |from pathlib import Path
+                |import pyarrow.parquet as pq
+                |
+                |directory, assembly = sys.argv[1:]
+                |for filename, level in (
+                |    ("clinvar.variant_synonyms.parquet", "variant"),
+                |    ("clinvar.variant_allele_synonyms.parquet", "allele"),
+                |):
+                |    path = Path(directory) / filename
+                |    table = pq.read_table(path)
+                |    metadata = json.loads(table.schema.metadata[b"metadata"])
+                |    assert table.num_rows == 1, path
+                |    assert metadata["target_level"] == level, path
+                |    assert metadata["genome_context"]["assembly"] == assembly, path
+                |    assert metadata["source"] == "ClinVar", path
+                |    assert metadata["artifact_kind"] == "source_evidence", path
+                |    assert metadata["synonym_schema_version"] == 1, path
+            '''.stripMargin()
+            for (assembly in ['GRCh38', 'GRCh37']) {
+                def directory = "$outputDir/results/clinvar/homo_sapiens/$assembly/synonyms"
+                def reader = new ProcessBuilder(
+                    "$baseDir/.venv/bin/python".toString(), "-c", checkParquet,
+                    directory.toString(), assembly
+                ).start()
+                def errors = new StringBuffer()
+                reader.waitForProcessOutput(new StringBuffer(), errors)
+                assert reader.exitValue() == 0 : errors.toString()
+                assert file("$directory/rejections.jsonl").text == ''
+            }
+        }
+    }
+
+    test('stub downloads only VCV and publishes synonym outputs') {
+        options '-stub-run'
+        when {
+            params {
+                outdir = "$outputDir/results"
+            }
+        }
+        then {
+            assert workflow.success
+            def inputs = new File("$outputDir/results/clinvar/inputs").list()
+            assert inputs.toList() == ['ClinVarVCVRelease_00-latest.xml.gz']
+            def directory = "$outputDir/results/clinvar/homo_sapiens/GRCh38/synonyms"
+            assert file("$directory/clinvar.variant_synonyms.parquet").exists()
+            assert file("$directory/clinvar.variant_allele_synonyms.parquet").exists()
+            assert file("$directory/clinvar.summary.json").exists()
+        }
+    }
+}

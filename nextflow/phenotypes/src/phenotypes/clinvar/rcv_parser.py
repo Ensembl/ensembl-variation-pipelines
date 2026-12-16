@@ -14,16 +14,15 @@ from urllib.parse import urlsplit
 
 from variation_sources.clinvar.xml import iter_release
 from variation_sources.clinvar.variants import (
-    RejectedRecord, text as _text, integer as _integer,
+    RejectedRecord, text as _text,
     versioned_accession as _versioned_accession, unique as _unique,
     reported_allele as _reported_allele, open_xml as _open_xml,
+    parse_variant as _parse_shared_variant,
 )
-from phenotypes.clinvar.source_adapter import parse_reported_entity as _parse_variant
-from phenotypes.clinvar.vcv_parser import read_component_accessions
-from phenotypes.provenance import git_revision, input_file_provenance
-from variation_sources.source_config import (
-    DEFAULT_SOURCE_CONFIG, load_source_config, validate_clinvar_context,
-)
+from variation_sources.clinvar.vcv import read_component_accessions
+from variation_sources.provenance import git_revision, input_file_provenance
+from phenotypes.source_config import DEFAULT_SOURCE_CONFIG, load_source_config
+from variation_sources.context import validate_clinvar_context
 
 
 PHENOTYPE_NOT_SPECIFIED = "ClinVar: phenotype not specified"
@@ -40,7 +39,6 @@ PLACEHOLDER_PHENOTYPE_NAMES = {
     ".",
 }
 
-OR_CONDITION_GROUPS = {"choice", "uncertain"}
 PROGRESS_INTERVAL = 100_000
 
 CLASSIFICATION_TYPES = {
@@ -390,15 +388,68 @@ def _parse_traits(reference_assertion: ET.Element) -> tuple[dict[str, Any], list
 
     if not traits:
         raise RejectedRecord("missing_supported_traits")
-    condition_group = _condition_group(trait_set)
     return (
         {
             "traits": traits,
             "reported_phenotypes": reported_phenotypes,
-            "condition_group": condition_group,
         },
         warnings,
     )
+
+
+def _identifier(value: str | None) -> str | None:
+    if value and value.startswith("ClinVar:Allele:"):
+        return value.replace("ClinVar:Allele:", "ClinVar:AlleleID:", 1)
+    return value
+
+
+def _reported_entity(variant: dict[str, Any], source: ET.Element) -> dict[str, Any]:
+    components = variant["components"]
+    return {
+        "identifier": _identifier(variant["identifier"]),
+        "alternative_identifiers": [_identifier(value) for value in variant["alternative_identifiers"]],
+        "entity_type": "Haplotype" if components else "Variant",
+        "label": _text(source.find("./Name/ElementValue[@Type='Preferred']")),
+        "reported_type": variant["variant_type"],
+        "focal_allele": None if components else _reported_allele(variant["locations"])[0],
+        "locations": variant["locations"],
+        "structural_attributes": variant["structural_attributes"],
+        "components": [
+            _reported_entity(component, measure)
+            for component, measure in zip(components, source.findall("Measure"), strict=True)
+        ] if components else [],
+    }
+
+
+def _parse_variant(
+    assertion: ET.Element, assembly: str, *,
+    component_accessions: dict[str, str | None] | None = None,
+    warnings: list[tuple[str, str | None, str]] | None = None,
+) -> dict[str, Any]:
+    first_warning = len(warnings) if warnings is not None else 0
+    try:
+        variant = _parse_shared_variant(
+            assertion, assembly, component_accessions=component_accessions,
+            warnings=warnings,
+        )
+    except RejectedRecord as error:
+        if isinstance(error.source_value, dict) and "component_identifier" in error.source_value:
+            error.source_value = {
+                **error.source_value,
+                "component_identifier": _identifier(error.source_value["component_identifier"]),
+            }
+        raise
+    finally:
+        if warnings is not None:
+            for index in range(first_warning, len(warnings)):
+                reason, accession, details = warnings[index]
+                warnings[index] = (reason, accession, details.replace("ClinVar:Allele:", "ClinVar:AlleleID:"))
+    measure_set = assertion.find("MeasureSet")
+    source = measure_set if variant["reported_variant"]["components"] else measure_set.find("Measure")
+    return {
+        "reported_genes": variant["reported_genes"],
+        "reported_entity": _reported_entity(variant["reported_variant"], source),
+    }
 
 
 def _prepare_entity(variant: dict[str, Any]) -> dict[str, Any]:
@@ -525,40 +576,14 @@ def _uncertain_context_details(
     }, ensure_ascii=False)
 
 
-def _condition_group(trait_set: ET.Element | None) -> str | None:
-    """Return the supported condition grouping inferred from a TraitSet."""
-    if trait_set is None:
-        return None
-    explanation = _normalise_name(trait_set.get("multipleConditionExplanation", ""))
-    if trait_set.get("Type") == "TraitChoice":
-        if explanation in {"", "uncertain"}:
-            return explanation or "choice"
-        return "condition set"
-    if explanation == "uncertain":
-        return explanation
-    return None
-
-
-def _condition_set_name(names: list[str], group: str | None) -> str | None:
-    """Join condition names using the group semantics, or return None if empty."""
-    if not names:
-        return None
-    joiner = " OR " if group in OR_CONDITION_GROUPS else "; "
-    return joiner.join(names)
-
-
-def _combined_traits(
-    traits: list[dict[str, Any]], group: str | None,
-) -> dict[str, Any]:
+def _combined_traits(traits: list[dict[str, Any]]) -> dict[str, Any]:
     """Combine trait names and deduplicate their external references."""
     references = []
     for trait in traits:
         references.extend(trait["reported_external_references"])
-    name = _condition_set_name(
-        [trait["phenotype"]["phenotype_name"] for trait in traits], group,
-    )
+    names = " ; ".join(trait["phenotype"]["phenotype_name"] for trait in traits)
     return {
-        "phenotype": {"phenotype_name": name},
+        "phenotype": {"phenotype_name": f"Multiple conditions ({names})"},
         "reported_external_references": _unique(references),
     }
 
@@ -761,7 +786,7 @@ def parse_clinvar_set(
     )
     reported_entity = variant.pop("reported_entity")
     reported_genes = variant.pop("reported_genes")
-    reported_allele, ambiguous_location = _reported_allele(
+    _, ambiguous_location = _reported_allele(
         reported_entity["locations"]
     )
     for component in reported_entity["components"]:
@@ -788,7 +813,7 @@ def parse_clinvar_set(
     aggregate_inheritance_types = _inheritance_types(reference_assertion)
 
     if len(aggregate_traits) > 1:
-        trait = _combined_traits(aggregate_traits, trait_set["condition_group"])
+        trait = _combined_traits(aggregate_traits)
     else:
         trait = aggregate_traits[0]
     entity = _prepare_entity(reported_entity)
@@ -823,7 +848,6 @@ def parse_clinvar_set(
                     "reported_phenotypes": trait_set["reported_phenotypes"],
                     "reported_relationship_type": relationship_type,
                     "reported_entity": reported_entity,
-                    "reported_allele": reported_allele,
                     "reported_genes": reported_genes,
                     "reported_external_references": trait["reported_external_references"],
                     "evidence": None,
@@ -888,9 +912,15 @@ def parse_clinvar(
     if pipeline_revision is None:
         pipeline_revision = git_revision(Path(__file__).resolve().parent)
     records_path = Path(records_path)
-    records_path.parent.mkdir(parents=True, exist_ok=True)
     warnings_path = records_path.parent / "warnings.txt"
     rejections_path = records_path.parent / "rejections.txt"
+    outputs = [records_path, warnings_path, rejections_path]
+    resolved_outputs = {path.resolve() for path in outputs}
+    if len(resolved_outputs) != len(outputs):
+        raise ValueError("Records, warnings and rejections must have different output paths")
+    if resolved_outputs & {rcv_input.resolve(), vcv_input.resolve(), Path(__file__).resolve()}:
+        raise ValueError("Output paths must not overwrite an input or the parser")
+    records_path.parent.mkdir(parents=True, exist_ok=True)
     n_records = 0
     print(
         "[Recording ClinVar inputs] Calculating SHA-256 checksums (RCV, VCV)",

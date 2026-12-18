@@ -273,9 +273,9 @@ def main(args=None):
                 raise Exception(
                     f"[ERROR] Could not retrieve scientific name for genome uuid - {genome_uuid}"
                 )
-            scientific_name = re.sub("[^a-zA-Z0-9]+", " ", scientific_name)
-            scientific_name = re.sub(" +", "_", scientific_name)
-            scientific_name = re.sub("^_+|_+$", "", scientific_name)
+            scientific_name = re.sub(r"[^a-zA-Z0-9]+", " ", scientific_name)
+            scientific_name = re.sub(r" +", "_", scientific_name)
+            scientific_name = re.sub(r"^_+|_+$", "", scientific_name)
             assembly_accession = get_assembly_accession(
                 metadb_server, "ensembl_genome_metadata", genome_uuid
             )

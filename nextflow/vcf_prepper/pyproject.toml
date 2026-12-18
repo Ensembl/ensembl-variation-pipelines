@@ -15,7 +15,7 @@
 [project]
 name = "vcf-prepper"
 description = "Modules used in vcf-prepper Nextflow pipeline for processing VCF files for analysis with Ensembl VEP."
-requires-python = ">= 3.10"
+requires-python = "== 3.12"
 dynamic = [
     "version",
 ]
